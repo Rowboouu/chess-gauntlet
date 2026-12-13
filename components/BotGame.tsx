@@ -6,10 +6,12 @@ import { useChessGame } from "@/hooks/useChessGame";
 import { AppHeader } from "@/components/AppHeader";
 import { GameStatus, type GameFinishState } from "@/components/GameStatus";
 import { Board } from "@/components/Board";
+import { Clock } from "@/components/Clock";
 import { SoundToggle } from "@/components/SoundToggle";
 import { QuitControls } from "@/components/QuitControls";
 import type { BotLevel } from "@/lib/bots";
 import type { GameResult } from "@/lib/elo";
+import type { LocalMatchTiming } from "@/lib/local-clock";
 import type { PieceColor } from "@/lib/types";
 
 export interface BotGameProps {
@@ -17,9 +19,11 @@ export interface BotGameProps {
   playerColor: PieceColor;
   initialFen?: string;
   initialPgn?: string;
-  onPersist?: (fen: string, pgn: string) => void;
+  initialTiming?: LocalMatchTiming;
+  onPersist?: (fen: string, pgn: string, timing?: LocalMatchTiming) => void;
+  onCheckpoint?: (fen: string, pgn: string, timing: LocalMatchTiming) => void;
   onGameEnd?: (result: GameResult, fen: string, pgn: string) => void;
-  onSaveQuit?: (fen: string, pgn: string) => void | Promise<void>;
+  onSaveQuit?: (fen: string, pgn: string, timing?: LocalMatchTiming) => void | Promise<void>;
   onDiscardQuit?: () => void | Promise<void>;
   onReturnToLocal?: () => void;
   onReview?: () => void;
@@ -34,7 +38,9 @@ export function BotGame({
   playerColor,
   initialFen,
   initialPgn,
+  initialTiming,
   onPersist,
+  onCheckpoint,
   onGameEnd,
   onSaveQuit,
   onDiscardQuit,
@@ -45,18 +51,20 @@ export function BotGame({
   eloDelta = null,
   storageError = null,
 }: BotGameProps) {
-  const { state, move, preMove, queuePreMove, clearPreMove } = useChessGame({
+  const { state, move, preMove, queuePreMove, clearPreMove, timing, getTiming } = useChessGame({
     initialFen,
     initialPgn,
+    initialTiming,
     playerColor,
     bot,
     onPersist,
+    onCheckpoint,
     onGameEnd,
   });
 
   const saveAndQuit = useCallback(() => {
-    return onSaveQuit?.(state.fen, state.pgn);
-  }, [onSaveQuit, state.fen, state.pgn]);
+    return onSaveQuit?.(state.fen, state.pgn, getTiming());
+  }, [onSaveQuit, state.fen, state.pgn, getTiming]);
 
   const discardAndQuit = useCallback(() => {
     return onDiscardQuit?.();
@@ -64,6 +72,7 @@ export function BotGame({
 
   const interactive =
     !state.isGameOver && !state.isThinking && state.turn === playerColor;
+  const botColor = playerColor === "w" ? "b" : "w";
   // Pre-moves are queueable while the bot is thinking (or otherwise it's not
   // the player's turn) and the game is still live.
   const acceptPreMoves =
@@ -88,8 +97,9 @@ export function BotGame({
           <PlayerSeat
             name={bot.name}
             detail={`Stockfish · Level ${bot.level} · ${bot.elo} Elo`}
-            color={playerColor === "w" ? "b" : "w"}
+            color={botColor}
             active={!state.isGameOver && state.turn !== playerColor}
+            remainingMs={timing?.remaining[botColor]}
           />
           <Board
             fen={state.fen}
@@ -108,6 +118,7 @@ export function BotGame({
             detail={playerColor === "w" ? "White" : "Black"}
             color={playerColor}
             active={interactive}
+            remainingMs={timing?.remaining[playerColor]}
           />
         </div>
         <GameStatus
@@ -133,11 +144,12 @@ export function BotGame({
   );
 }
 
-function PlayerSeat({ name, detail, color, active }: {
+function PlayerSeat({ name, detail, color, active, remainingMs }: {
   name: string;
   detail: string;
   color: PieceColor;
   active: boolean;
+  remainingMs?: number;
 }) {
   return (
     <div className={`flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2 ${active ? "border-accent/40 bg-accent/8" : "border-panel-border bg-panel/60"}`}>
@@ -148,6 +160,11 @@ function PlayerSeat({ name, detail, color, active }: {
         <p className="truncate text-sm font-semibold">{name}</p>
         <p className="truncate text-xs text-muted">{detail}</p>
       </div>
+      {remainingMs !== undefined && (
+        <div className="ml-auto w-20 shrink-0 sm:w-24">
+          <Clock label="" ariaLabel={color === "w" ? "White" : "Black"} ms={remainingMs} active={active} />
+        </div>
+      )}
     </div>
   );
 }

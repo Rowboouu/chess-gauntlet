@@ -7,6 +7,7 @@ import { playSound, type SoundType } from "@/lib/sounds";
 import type { BotLevel } from "@/lib/bots";
 import type { GameResult } from "@/lib/elo";
 import type { PieceColor } from "@/lib/types";
+import { getLocalTimeControl, type LocalMatchTiming } from "@/lib/local-clock";
 
 /** Pick the sound for a just-applied move, given the resulting position. */
 function soundForMove(move: Move, game: Chess): SoundType {
@@ -44,7 +45,9 @@ interface UseChessGameArgs {
   playerColor: PieceColor;
   bot: BotLevel;
   /** Called after every move with the new fen/pgn for autosave. */
-  onPersist?: (fen: string, pgn: string) => void;
+  onPersist?: (fen: string, pgn: string, timing?: LocalMatchTiming) => void;
+  initialTiming?: LocalMatchTiming;
+  onCheckpoint?: (fen: string, pgn: string, timing: LocalMatchTiming) => void;
   /** Called once when the game ends, with the player-perspective result. */
   onGameEnd?: (result: GameResult, fen: string, pgn: string) => void;
 }
@@ -63,6 +66,8 @@ export function useChessGame({
   playerColor,
   bot,
   onPersist,
+  initialTiming,
+  onCheckpoint,
   onGameEnd,
 }: UseChessGameArgs) {
   const gameRef = useRef<Chess>(null as unknown as Chess);
@@ -81,10 +86,18 @@ export function useChessGame({
   }
 
   const engineRef = useRef<StockfishEngine | null>(null);
-  const endedRef = useRef(false);
+  const endedRef = useRef(Boolean(initialTiming?.flagged));
+  const timingRef = useRef(initialTiming);
+  const [timing, setTiming] = useState<LocalMatchTiming | undefined>(timingRef.current);
+  const clockStartedAt = useRef<number | null>(null);
+  const clockMount = useRef(0);
+  const checkpointRef = useRef(onCheckpoint);
+  checkpointRef.current = onCheckpoint;
 
   const [state, setState] = useState<ChessGameState>(() =>
-    deriveState(gameRef.current, false, playerColor),
+    initialTiming?.flagged
+      ? { ...deriveState(gameRef.current, false, playerColor), isGameOver: true, result: initialTiming.flagged === playerColor ? "loss" : "win", endReason: "Time expired" }
+      : deriveState(gameRef.current, false, playerColor),
   );
 
   // Pre-move: a player move queued while the bot is thinking. Stored in both
@@ -103,15 +116,61 @@ export function useChessGame({
   persistRef.current = onPersist;
   endRef.current = onGameEnd;
 
+  const getTiming = useCallback((): LocalMatchTiming | undefined => {
+    const current = timingRef.current;
+    if (!current || current.flagged || clockStartedAt.current === null) return current;
+    const side = gameRef.current.turn();
+    const elapsed = Math.max(0, performance.now() - clockStartedAt.current);
+    const left = Math.max(0, current.remaining[side] - elapsed);
+    return { ...current, remaining: { ...current.remaining, [side]: left }, flagged: left === 0 ? side : undefined };
+  }, []);
+
+  const finishOnTime = useCallback((snapshot: LocalMatchTiming) => {
+    if (!snapshot.flagged || endedRef.current) return;
+    clockStartedAt.current = null;
+    timingRef.current = snapshot;
+    setTiming(snapshot);
+    endedRef.current = true;
+    const game = gameRef.current;
+    const result: GameResult = snapshot.flagged === playerColor ? "loss" : "win";
+    const next = { ...deriveState(game, false, playerColor), isGameOver: true, result, endReason: "Time expired" };
+    setState(next);
+    playSound("end");
+    persistRef.current?.(next.fen, next.pgn, snapshot);
+    endRef.current?.(result, next.fen, next.pgn);
+  }, [playerColor]);
+
+  const applyMove = useCallback((move: { from: Square; to: Square; promotion?: string }) => {
+    if (endedRef.current) return null;
+    const snapshot = getTiming();
+    if (snapshot?.flagged) {
+      finishOnTime(snapshot);
+      return null;
+    }
+    const game = gameRef.current;
+    const applied = game.move(move);
+    if (snapshot) {
+      const side = applied.color;
+      const increment = getLocalTimeControl(snapshot.timeControlId)?.incrementMs ?? 0;
+      const remaining = { ...snapshot.remaining, [side]: snapshot.remaining[side] + increment };
+      const next = { ...snapshot, remaining };
+      timingRef.current = next;
+      clockStartedAt.current = performance.now();
+      setTiming(next);
+    }
+    return applied;
+  }, [finishOnTime, getTiming]);
+
   const sync = useCallback(
     (thinking: boolean) => {
       const game = gameRef.current;
       const next = deriveState(game, thinking, playerColor);
       setState(next);
-      persistRef.current?.(game.fen(), game.pgn());
+      persistRef.current?.(next.fen, next.pgn, timingRef.current);
       if (next.isGameOver && next.result && !endedRef.current) {
         endedRef.current = true;
-        endRef.current?.(next.result, game.fen(), game.pgn());
+        clockStartedAt.current = null;
+        endRef.current?.(next.result, next.fen, next.pgn);
       }
       return next;
     },
@@ -122,8 +181,61 @@ export function useChessGame({
   useEffect(() => {
     const engine = new StockfishEngine();
     engineRef.current = engine;
-    return () => engine.terminate();
+    return () => {
+      engineRef.current = null;
+      engine.terminate();
+    };
   }, []);
+
+  useEffect(() => {
+    if (!timingRef.current || endedRef.current || gameRef.current.isGameOver()) return;
+    const mount = ++clockMount.current;
+
+    function refreshClock() {
+      if (endedRef.current || clockStartedAt.current === null) return;
+      const snapshot = getTiming();
+      if (snapshot?.flagged) finishOnTime(snapshot);
+      else setTiming(snapshot);
+    }
+
+    function startClock() {
+      if (endedRef.current || clockStartedAt.current !== null) return;
+      clockStartedAt.current = performance.now();
+      refreshClock();
+    }
+
+    function pauseClock() {
+      if (clockStartedAt.current === null || endedRef.current) return;
+      const snapshot = getTiming();
+      if (!snapshot) return;
+      clockStartedAt.current = null;
+      timingRef.current = snapshot;
+      const game = gameRef.current;
+      return { fen: game.fen(), pgn: game.pgn(), snapshot };
+    }
+
+    function saveOnPageHide() {
+      const paused = pauseClock();
+      if (paused) checkpointRef.current?.(paused.fen, paused.pgn, paused.snapshot);
+    }
+
+    startClock();
+    const interval = window.setInterval(refreshClock, 200);
+    window.addEventListener("pagehide", saveOnPageHide);
+    window.addEventListener("pageshow", startClock);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("pagehide", saveOnPageHide);
+      window.removeEventListener("pageshow", startClock);
+      const paused = pauseClock();
+      if (paused) {
+        // Strict Mode mounts again before this microtask. A real exit keeps this checkpoint.
+        queueMicrotask(() => {
+          if (clockMount.current === mount) checkpointRef.current?.(paused.fen, paused.pgn, paused.snapshot);
+        });
+      }
+    };
+  }, [finishOnTime, getTiming]);
 
   // Forward-declared ref so the engine cycle can re-trigger itself after a
   // pre-move executes without forming a useCallback dependency loop.
@@ -131,7 +243,7 @@ export function useChessGame({
 
   const maybeEngineMove = useCallback(async () => {
     const game = gameRef.current;
-    if (game.isGameOver()) return;
+    if (endedRef.current || game.isGameOver()) return;
     if (game.turn() === playerColor) return; // not the bot's turn
 
     const engine = engineRef.current;
@@ -144,11 +256,13 @@ export function useChessGame({
         movetimeMs: bot.movetimeMs,
         depth: bot.depth,
       });
-      const mv = game.move({
+      if (engineRef.current !== engine) return;
+      const mv = applyMove({
         from: uci.slice(0, 2) as Square,
         to: uci.slice(2, 4) as Square,
         promotion: uci.length > 4 ? uci[4] : undefined,
       });
+      if (!mv) return;
       playSound(soundForMove(mv, game));
       sync(false);
 
@@ -158,7 +272,7 @@ export function useChessGame({
       if (pm && !game.isGameOver() && game.turn() === playerColor) {
         commitPreMove(null);
         try {
-          const pmResult = game.move({
+          const pmResult = applyMove({
             from: pm.from as Square,
             to: pm.to as Square,
             promotion: pm.promotion ?? "q",
@@ -176,9 +290,11 @@ export function useChessGame({
       }
     } catch {
       // Engine failed — leave it as the player's read of the board.
-      setState((s) => ({ ...s, isThinking: false }));
+      if (engineRef.current === engine && !endedRef.current) {
+        setState((s) => ({ ...s, isThinking: false }));
+      }
     }
-  }, [bot, playerColor, sync, commitPreMove]);
+  }, [bot, playerColor, sync, commitPreMove, applyMove]);
 
   maybeEngineMoveRef.current = maybeEngineMove;
 
@@ -196,9 +312,10 @@ export function useChessGame({
     (from: string, to: string, promotion = "q"): boolean => {
       const game = gameRef.current;
       if (game.isGameOver()) return false;
+      if (timingRef.current?.flagged || endedRef.current) return false;
       if (game.turn() !== playerColor) return false;
       try {
-        const result = game.move({
+        const result = applyMove({
           from: from as Square,
           to: to as Square,
           promotion,
@@ -216,7 +333,7 @@ export function useChessGame({
       }
       return true;
     },
-    [playerColor, sync, maybeEngineMove, commitPreMove],
+    [playerColor, sync, maybeEngineMove, commitPreMove, applyMove],
   );
 
   /**
@@ -229,6 +346,7 @@ export function useChessGame({
     (from: string, to: string, promotion?: string): boolean => {
       const game = gameRef.current;
       if (game.isGameOver()) return false;
+      if (timingRef.current?.flagged || endedRef.current) return false;
       if (game.turn() === playerColor) return false; // it's our turn — just play it
       const piece = game.get(from as Square);
       if (!piece || piece.color !== playerColor) return false;
@@ -248,7 +366,7 @@ export function useChessGame({
       .map((m) => m.to);
   }, []);
 
-  return { state, move, legalMovesFrom, preMove, queuePreMove, clearPreMove };
+  return { state, move, legalMovesFrom, preMove, queuePreMove, clearPreMove, getTiming, timing };
 }
 
 function deriveState(

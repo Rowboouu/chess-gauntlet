@@ -8,10 +8,10 @@ import { LocalGameLibrary } from "@/components/LocalGameLibrary";
 import { LocalGameReview } from "@/components/LocalGameReview";
 import { getBotLevel } from "@/lib/bots";
 import type { GameResult } from "@/lib/elo";
+import { getLocalTimeControl, type LocalMatchTiming } from "@/lib/local-clock";
 import {
   addLocalGame,
   discardLocalGame,
-  importLocalGame,
   LOCAL_GAME_LIMIT,
   readLocalGames,
   updateLocalGame,
@@ -91,7 +91,15 @@ function LocalPlay() {
     return null;
   }
 
-  function startGame(botLevel: number, color: PieceColor | "random") {
+  function startGame(botLevel: number, color: PieceColor | "random", timeControlId: string) {
+    const control = getLocalTimeControl(timeControlId);
+    if (!control) {
+      setStorageError("Choose a valid time control.");
+      return;
+    }
+    const timing = control.initialMs > 0
+      ? { timeControlId: control.id, remaining: { w: control.initialMs, b: control.initialMs } }
+      : undefined;
     const game: LocalBotGame = {
       id: gameId(),
       kind: "bot",
@@ -100,17 +108,10 @@ function LocalPlay() {
       pgn: "",
       updatedAt: Date.now(),
       result: null,
+      timing,
     };
     const error = addGame(game);
     if (error) setStorageError(error);
-  }
-
-  function importGame(pgn: string) {
-    try {
-      return addGame(importLocalGame(pgn, gameId()));
-    } catch (error) {
-      return error instanceof Error ? error.message : "This PGN could not be imported.";
-    }
   }
 
   function removeGame(id: string) {
@@ -137,10 +138,16 @@ function LocalPlay() {
         game={activeGame}
         storageError={storageError}
         onSaved={setGames}
-        onTemporaryChange={(pgn, result) => {
+        onTemporaryChange={(pgn, timing, result) => {
           setGames((current) => current?.map((game) => (
             game.id === activeGame.id && game.kind === "bot"
-              ? { ...game, pgn, result: result ?? game.result, updatedAt: Date.now() }
+              ? {
+                  ...game,
+                  pgn,
+                  timing: timing ?? game.timing,
+                  result: result ?? game.result,
+                  updatedAt: pgn !== game.pgn || (result && result !== game.result) ? Date.now() : game.updatedAt,
+                }
               : game
           )) ?? []);
         }}
@@ -168,7 +175,6 @@ function LocalPlay() {
         onStart={startGame}
         onOpen={openGame}
         onDelete={removeGame}
-        onImport={importGame}
       />
     </>
   );
@@ -190,20 +196,28 @@ function LocalBotMatch({
   game: LocalBotGame;
   storageError: string | null;
   onSaved: (games: LocalGame[]) => void;
-  onTemporaryChange: (pgn: string, result?: GameResult) => void;
+  onTemporaryChange: (pgn: string, timing?: LocalMatchTiming, result?: GameResult) => void;
   onStorageError: (message: string | null) => void;
   onDiscard: () => void;
 }) {
-  const lastSavedPgn = useRef(game.pgn);
+  const lastSaved = useRef({ pgn: game.pgn, timing: game.timing });
   const bot = getBotLevel(game.botLevel);
   if (!bot) return null;
 
-  function persist(_fen: string, pgn: string) {
+  function saveLocally(pgn: string, timing?: LocalMatchTiming) {
+    const saved = updateLocalGame(window.localStorage, game.id, pgn, lastSaved.current.pgn, {
+      timing,
+      expectedTiming: lastSaved.current.timing,
+    });
+    if (!saved) return false;
+    lastSaved.current = { pgn, timing };
+    onSaved(saved);
+    return true;
+  }
+
+  function persist(_fen: string, pgn: string, timing?: LocalMatchTiming) {
     try {
-      const saved = updateLocalGame(window.localStorage, game.id, pgn, lastSavedPgn.current);
-      if (saved) {
-        lastSavedPgn.current = pgn;
-        onSaved(saved);
+      if (saveLocally(pgn, timing)) {
         onStorageError(null);
         return true;
       }
@@ -211,8 +225,16 @@ function LocalBotMatch({
     } catch {
       onStorageError(STORAGE_UNAVAILABLE);
     }
-    onTemporaryChange(pgn);
+    onTemporaryChange(pgn, timing);
     return false;
+  }
+
+  function checkpoint(_fen: string, pgn: string, timing: LocalMatchTiming) {
+    try {
+      saveLocally(pgn, timing);
+    } catch {
+      onTemporaryChange(pgn, timing);
+    }
   }
 
   return (
@@ -220,10 +242,12 @@ function LocalBotMatch({
       bot={bot}
       playerColor={game.playerColor}
       initialPgn={game.pgn}
+      initialTiming={game.timing}
       onPersist={persist}
-      onGameEnd={(result, _fen, pgn) => onTemporaryChange(pgn, result)}
-      onSaveQuit={(fen, pgn) => {
-        if (persist(fen, pgn)) returnToLibrary();
+      onCheckpoint={checkpoint}
+      onGameEnd={(result, _fen, pgn) => onTemporaryChange(pgn, undefined, result)}
+      onSaveQuit={(fen, pgn, timing) => {
+        if (persist(fen, pgn, timing)) returnToLibrary();
       }}
       onDiscardQuit={() => {
         onDiscard();

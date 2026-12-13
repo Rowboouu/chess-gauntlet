@@ -179,7 +179,10 @@ export function LocalGameReview({
       <header className="flex flex-wrap items-start justify-between gap-3 min-[56rem]:col-span-2">
         <div className="min-w-0">
           <h1 className="text-pretty break-words text-2xl font-bold sm:text-3xl">{title}</h1>
-          <p className="mt-1 text-sm text-muted">Game review · <span className="text-accent-strong">{outcome(game)}</span></p>
+          <p className="mt-1 text-sm text-muted">
+            Game review · <span className="text-accent-strong">{outcome(game)}</span>
+            {game.kind === "bot" && game.timing?.flagged && " · Time expired"}
+          </p>
         </div>
         {backHref ? (
           <Link href={backHref} className="button button-secondary">Back to Match</Link>

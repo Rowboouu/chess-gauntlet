@@ -23,7 +23,7 @@ export default function HomePage() {
                 Play Online <span aria-hidden="true">↗</span>
               </Link>
             </div>
-            <p className="mt-3 text-sm text-muted">Local play, PGN import, and game review are available without an account.</p>
+            <p className="mt-3 text-sm text-muted">Local play and game review are available without an account.</p>
           </div>
 
           <div className="surface mx-auto w-full max-w-[35rem] p-2.5 sm:p-3">

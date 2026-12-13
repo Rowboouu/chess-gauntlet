@@ -8,8 +8,8 @@ global leaderboard. Built with **Next.js (App Router)**, **Tailwind CSS**, **Sup
 
 - **Gauntlet mode** — 10 fixed-strength bot rungs (500 → 2400 Elo). Beat one to unlock the next.
 - **Free play** — pick any rung as a one-off rated game.
-- **Local play** — play Stockfish without signing in and keep up to five games in your browser, including PGN imports.
-- **Game review** — replay completed matches and imported PGNs move by move, with Stockfish evaluation and a suggested move for the position on the board.
+- **Local play** — play Stockfish with custom time controls and keep up to ten games in your browser.
+- **Game review** — replay completed matches move by move, with Stockfish evaluation and a suggested move for the position on the board.
 - **Standard Elo**, computed **server-side** so the leaderboard can't be faked.
 - **Saved games** — leave mid-game and "Continue" resumes the exact position.
 - **Global leaderboard** tied to Supabase Auth accounts.
@@ -59,7 +59,7 @@ Open http://localhost:3000.
 ## How it fits together
 
 - `app/page.tsx` — home screen with local and online entry points.
-- `app/local` — browser-only Stockfish play, saved game library, PGN import, and review.
+- `app/local` — browser-only Stockfish play, saved game library, and review.
 - `app/online` — online dashboard (New Game / Continue / Leaderboards / Quit).
 - `app/new` — choose Gauntlet (next rung) or Free Play (any difficulty) + color.
 - `app/game/[id]` — the board. `components/GameClient.tsx` wires `useChessGame` (chess.js +

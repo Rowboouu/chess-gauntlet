@@ -1,6 +1,7 @@
 import { Chess } from "chess.js";
 import { getBotLevel } from "./bots";
 import type { GameResult } from "./elo";
+import { getLocalTimeControl, type LocalMatchTiming } from "./local-clock";
 
 const LOCAL_GAMES_KEY = "chess-gauntlet:local-games";
 const LEGACY_LOCAL_GAME_KEY = "chess-gauntlet:local-game";
@@ -10,7 +11,7 @@ function pgnByteLength(pgn: string): number {
   return new TextEncoder().encode(pgn).byteLength;
 }
 
-export const LOCAL_GAME_LIMIT = 5;
+export const LOCAL_GAME_LIMIT = 10;
 
 export interface LocalBotGame {
   id: string;
@@ -20,6 +21,7 @@ export interface LocalBotGame {
   pgn: string;
   updatedAt: number;
   result: GameResult | null;
+  timing?: LocalMatchTiming;
 }
 
 export interface LocalImportedGame {
@@ -59,6 +61,24 @@ function isResult(value: unknown): value is GameResult {
   return value === "win" || value === "loss" || value === "draw";
 }
 
+function isTiming(value: unknown): value is LocalMatchTiming {
+  if (typeof value !== "object" || value === null) return false;
+  const timing = value as Record<string, unknown>;
+  const control = typeof timing.timeControlId === "string" ? getLocalTimeControl(timing.timeControlId) : undefined;
+  if (!control || control.initialMs <= 0 || typeof timing.remaining !== "object" || timing.remaining === null) return false;
+  const remaining = timing.remaining as Record<string, unknown>;
+  if (typeof remaining.w !== "number" || !Number.isFinite(remaining.w) || remaining.w < 0 ||
+      typeof remaining.b !== "number" || !Number.isFinite(remaining.b) || remaining.b < 0) return false;
+  if (timing.flagged === undefined) return true;
+  return (timing.flagged === "w" || timing.flagged === "b") && remaining[timing.flagged] === 0;
+}
+
+function sameTiming(a: LocalMatchTiming | undefined, b: LocalMatchTiming | undefined): boolean {
+  return a === undefined ? b === undefined : b !== undefined &&
+    a.timeControlId === b.timeControlId && a.remaining.w === b.remaining.w &&
+    a.remaining.b === b.remaining.b && a.flagged === b.flagged;
+}
+
 function isPgnResult(value: unknown): value is "1-0" | "0-1" | "1/2-1/2" {
   return value === "1-0" || value === "0-1" || value === "1/2-1/2";
 }
@@ -81,7 +101,8 @@ function isLocalGame(value: unknown): value is LocalGame {
     return typeof candidate.botLevel === "number" && Number.isInteger(candidate.botLevel) &&
       !!getBotLevel(candidate.botLevel) &&
       (candidate.playerColor === "w" || candidate.playerColor === "b") &&
-      (candidate.result === null || isResult(candidate.result));
+      (candidate.result === null || isResult(candidate.result)) &&
+      (candidate.timing === undefined || isTiming(candidate.timing));
   }
   return candidate.kind === "import" && typeof candidate.white === "string" &&
     typeof candidate.black === "string" &&
@@ -153,12 +174,13 @@ export function addLocalGame(storage: Storage, game: LocalGame): LocalGame[] | n
   return writeGames(storage, [...games, game]);
 }
 
-/** Update a bot save only if its PGN still matches the editor's starting copy. */
+/** Update a bot save only if its moves and clock still match the editor's copy. */
 export function updateLocalGame(
   storage: Storage,
   gameId: string,
   pgn: string,
   expectedPgn: string,
+  options?: { timing?: LocalMatchTiming; expectedTiming?: LocalMatchTiming },
 ): LocalGame[] | null {
   if (pgnByteLength(pgn) > MAX_LOCAL_PGN_BYTES) throw new Error("Game history is too large to save (maximum 256 KiB).");
   const chess = loadPgn(pgn);
@@ -168,7 +190,20 @@ export function updateLocalGame(
   if (index === -1) return null;
   const game = games[index] as LocalBotGame;
   if (game.pgn !== expectedPgn) return null;
-  const updated: LocalBotGame = { ...game, pgn, updatedAt: Date.now(), result: resultFromChess(chess, game.playerColor) };
+  if (options && !sameTiming(game.timing, options.expectedTiming)) return null;
+  if (options?.timing !== undefined && !isTiming(options.timing)) return null;
+  const timing = options ? options.timing : game.timing;
+  const chessResult = resultFromChess(chess, game.playerColor);
+  const result = timing?.flagged ? (timing.flagged === game.playerColor ? "loss" : "win") : chessResult;
+  if (pgn === game.pgn && result === game.result && sameTiming(timing, game.timing)) return games;
+  if (game.result !== null) return null;
+  const updated: LocalBotGame = {
+    ...game,
+    pgn,
+    updatedAt: pgn !== game.pgn || result !== game.result ? Date.now() : game.updatedAt,
+    result,
+    timing,
+  };
   const next = games.slice();
   next[index] = updated;
   return writeGames(storage, next);
