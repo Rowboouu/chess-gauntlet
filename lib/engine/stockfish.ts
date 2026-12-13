@@ -15,6 +15,17 @@ export interface ThinkOptions {
   depth?: number;
 }
 
+export interface AnalysisOptions {
+  depth?: number;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+export interface AnalysisResult {
+  score: { type: "cp" | "mate"; value: number } | null;
+  bestMove: string | null;
+}
+
 export class StockfishEngine {
   private worker: Worker | null = null;
   private ready: Promise<void>;
@@ -81,6 +92,73 @@ export class StockfishEngine {
       };
       worker.addEventListener("message", onMessage);
       this.send(goCmd);
+    });
+  }
+
+  /** Analyze a position and return the latest UCI score and best move. */
+  async analyze(fen: string, opts: AnalysisOptions = {}): Promise<AnalysisResult> {
+    const worker = this.worker;
+    if (!worker) throw new Error("Stockfish worker unavailable");
+    if (opts.signal?.aborted) throw new DOMException("Analysis cancelled", "AbortError");
+    const timeoutMs = opts.timeoutMs ?? 30_000;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let rejectCancelled!: (reason: Error) => void;
+    const cancelled = new Promise<never>((_, reject) => { rejectCancelled = reject; });
+    const onReadyAbort = () => rejectCancelled(new DOMException("Analysis cancelled", "AbortError"));
+    opts.signal?.addEventListener("abort", onReadyAbort, { once: true });
+    try {
+      await Promise.race([
+        this.ready,
+        cancelled,
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error("Stockfish did not become ready in time")), timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timeout) clearTimeout(timeout);
+      opts.signal?.removeEventListener("abort", onReadyAbort);
+    }
+    if (opts.signal?.aborted) throw new DOMException("Analysis cancelled", "AbortError");
+
+    return new Promise<AnalysisResult>((resolve, reject) => {
+      let settled = false;
+      let latestScore: AnalysisResult["score"] = null;
+      const timer = setTimeout(() => finish(new Error("Stockfish analysis timed out")), timeoutMs);
+      const cleanup = () => {
+        clearTimeout(timer);
+        worker.removeEventListener("message", onMessage);
+        worker.removeEventListener("error", onError);
+        opts.signal?.removeEventListener("abort", onAbort);
+      };
+      const finish = (error?: Error, result?: AnalysisResult) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (error) reject(error);
+        else resolve(result!);
+      };
+      const onAbort = () => {
+        this.send("stop");
+        finish(new DOMException("Analysis cancelled", "AbortError"));
+      };
+      const onError = () => finish(new Error("Stockfish worker failed"));
+      const onMessage = (event: MessageEvent) => {
+        const line = typeof event.data === "string" ? event.data : event.data?.data ?? "";
+        if (typeof line !== "string") return;
+        const score = line.match(/\bscore (cp (-?\d+)|mate (-?\d+))/);
+        if (score) latestScore = score[3]
+          ? { type: "cp", value: Number(score[3]) }
+          : { type: "mate", value: Number(score[4]) };
+        if (line.startsWith("bestmove")) {
+          const bestMove = line.split(" ")[1];
+          finish(undefined, { score: latestScore, bestMove: bestMove && bestMove !== "(none)" ? bestMove : null });
+        }
+      };
+      worker.addEventListener("message", onMessage);
+      worker.addEventListener("error", onError);
+      opts.signal?.addEventListener("abort", onAbort, { once: true });
+      this.send(`position fen ${fen}`);
+      this.send(`go depth ${Math.max(1, Math.min(30, opts.depth ?? 12))}`);
     });
   }
 

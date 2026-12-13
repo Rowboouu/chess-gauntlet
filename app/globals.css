@@ -1,13 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0b0f14;
-  --foreground: #e7e2d6;
-  --panel: #141b24;
-  --panel-border: #2a333f;
-  --accent: #d9a441;
-  --accent-strong: #f0bf63;
-  --muted: #8b94a3;
+  color-scheme: dark;
+  --background: #1b1b1b;
+  --foreground: #f0ede7;
+  --panel: #252525;
+  --panel-border: #3d3d3d;
+  --accent: #e9b961;
+  --accent-strong: #ffce79;
+  --muted: #b3b0aa;
+  --board-light: #d9cbb6;
+  --board-dark: #696560;
+  --board-mark: #d8a83d;
 }
 
 @theme inline {
@@ -19,16 +23,101 @@
   --color-accent-strong: var(--accent-strong);
   --color-muted: var(--muted);
   --font-sans: var(--font-geist-sans);
-  --font-display: var(--font-cinzel);
+  --font-display: var(--font-geist-sans);
+  --font-brand: var(--font-cinzel);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
-  background:
-    radial-gradient(1200px 600px at 50% -10%, rgba(217, 164, 65, 0.08), transparent 60%),
-    var(--background);
+  background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+}
+
+.shell {
+  width: min(100%, 80rem);
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
+
+.surface {
+  border: 1px solid var(--panel-border);
+  border-radius: 1rem;
+  background-color: var(--panel);
+}
+
+.button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.625rem;
+  padding: 0.5rem 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  transition: background-color 150ms, border-color 150ms, color 150ms;
+}
+
+.button-primary {
+  background-color: var(--accent);
+  color: #171108;
+}
+
+.button-primary:hover:not(:disabled) {
+  background-color: var(--accent-strong);
+}
+
+.button-secondary {
+  border-color: var(--panel-border);
+  background-color: #303030;
+  color: var(--foreground);
+}
+
+.button-secondary:hover:not(:disabled) {
+  border-color: #626262;
+  background-color: #3c3c3c;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
+}
+
+.match-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  align-content: start;
+  margin-inline: auto;
+  max-width: 70rem;
+  width: 100%;
+  padding: 1rem clamp(0.75rem, 3vw, 2rem) 2rem;
+}
+
+.match-board {
+  width: 100%;
+  max-width: 42rem;
+  min-width: 0;
+  justify-self: center;
+}
+
+@media (min-width: 56rem) {
+  .match-layout {
+    grid-template-columns: minmax(0, 42rem) minmax(17rem, 22rem);
+    gap: clamp(1.25rem, 3vw, 2rem);
+    padding-block: 1.75rem;
+  }
 }
 
 /* Thin scrollbars for move lists / leaderboard */

@@ -21,12 +21,15 @@ export default async function NewGamePage() {
   return (
     <>
       <AppHeader />
-      <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8">
-        <h1 className="mb-6 font-display text-3xl font-bold">New Game</h1>
+      <main className="shell flex-1 py-6 sm:py-8">
+        <div className="mx-auto w-full max-w-3xl">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-accent">Set up a match</p>
+        <h1 className="mb-5 font-brand text-3xl font-bold">New Game</h1>
         <NewGameForm
           highestCleared={profile?.highest_level_cleared ?? 0}
           playerElo={profile?.elo ?? 1000}
         />
+        </div>
       </main>
     </>
   );

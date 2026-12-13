@@ -24,13 +24,16 @@ export default async function LeaderboardPage() {
   return (
     <>
       <AppHeader />
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8">
-        <h1 className="mb-6 font-display text-3xl font-bold">
+      <main className="shell flex-1 py-6 sm:py-8">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-accent">Rankings</p>
+        <h1 className="mb-5 font-brand text-3xl font-bold">
           Global Leaderboard
         </h1>
 
-        <div className="overflow-hidden rounded-2xl border border-panel-border">
-          <table className="w-full text-sm">
+        <div className="surface overflow-hidden">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[34rem] text-sm">
+            <caption className="sr-only">Player rankings by Elo with gauntlet progress and game record.</caption>
             <thead className="bg-panel text-left text-xs uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-4 py-3">#</th>
@@ -78,6 +81,7 @@ export default async function LeaderboardPage() {
               )}
             </tbody>
           </table>
+          </div>
         </div>
       </main>
     </>

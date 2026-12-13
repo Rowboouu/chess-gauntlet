@@ -1,148 +1,124 @@
 "use client";
 
-import Link from "next/link";
-import type { ReactNode } from "react";
-import type { BotLevel } from "@/lib/bots";
+import Link, { type LinkProps } from "next/link";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { GameResult } from "@/lib/elo";
 import type { PieceColor } from "@/lib/types";
 import type { ChessGameState } from "@/hooks/useChessGame";
 
+export type GameFinishState = "idle" | "saving" | "done" | "error";
+
 interface GameStatusProps {
-  bot: BotLevel;
   playerColor: PieceColor;
   state: ChessGameState;
-  finishState: "idle" | "saving" | "done" | "error";
-  eloDelta: number | null;
-  newElo: number | null;
-  /** In-game quit controls, shown only while the game is in progress. */
+  finishState?: GameFinishState;
+  eloDelta?: number | null;
+  newElo?: number | null;
+  onNavigateToLocal?: LinkProps["onNavigate"];
+  onReview?: () => void;
+  storageError?: string | null;
   quitControls?: ReactNode;
 }
 
-const RESULT_COPY: Record<GameResult, { title: string; tone: string }> = {
-  win: { title: "Victory", tone: "text-emerald-400" },
-  loss: { title: "Defeat", tone: "text-red-400" },
-  draw: { title: "Draw", tone: "text-amber-300" },
+const RESULTS: Record<GameResult, { title: string; tone: string }> = {
+  win: { title: "Victory", tone: "text-emerald-300" },
+  loss: { title: "Defeat", tone: "text-red-300" },
+  draw: { title: "Draw", tone: "text-accent" },
 };
 
 export function GameStatus({
-  bot,
   playerColor,
   state,
-  finishState,
-  eloDelta,
-  newElo,
+  finishState = "idle",
+  eloDelta = null,
+  newElo = null,
+  onNavigateToLocal,
+  onReview,
+  storageError,
   quitControls,
 }: GameStatusProps) {
-  const yourTurn = state.turn === playerColor && !state.isGameOver;
+  const local = Boolean(onNavigateToLocal);
+  const moveList = useRef<HTMLDivElement>(null);
 
-  // Pair SAN history into numbered move rows.
-  const rows: { n: number; white?: string; black?: string }[] = [];
-  for (let i = 0; i < state.history.length; i += 2) {
-    rows.push({
-      n: i / 2 + 1,
-      white: state.history[i],
-      black: state.history[i + 1],
-    });
-  }
+  useEffect(() => {
+    const list = moveList.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [state.history.length]);
+
+  const status = state.isGameOver
+    ? "Game over"
+    : state.isThinking
+      ? "Stockfish thinking…"
+      : state.turn === playerColor
+        ? "Your move"
+        : "Stockfish to move";
+  const rows = Array.from({ length: Math.ceil(state.history.length / 2) }, (_, index) => ({
+    number: index + 1,
+    white: state.history[index * 2],
+    black: state.history[index * 2 + 1],
+  }));
+  const result = state.result ? RESULTS[state.result] : null;
 
   return (
-    <div className="flex w-full flex-col gap-3 sm:gap-4 lg:w-72">
-      {/* Opponent card */}
-      <div className="rounded-xl border border-panel-border bg-panel p-4">
-        <p className="text-xs uppercase tracking-wider text-muted">
-          Opponent · Level {bot.level}
-        </p>
-        <p className="font-display text-xl font-bold">
-          {bot.name} <span className="text-accent">{bot.elo}</span>
-        </p>
-        <p className="mt-2 text-sm">
-          {state.isGameOver ? (
-            <span className="text-muted">Game over</span>
-          ) : state.isThinking ? (
-            <span className="animate-pulse text-accent">Thinking…</span>
-          ) : yourTurn ? (
-            <span className="text-emerald-400">Your move</span>
-          ) : (
-            <span className="text-muted">Waiting…</span>
+    <aside className="grid min-w-0 content-start gap-3 sm:gap-4" aria-label="Match details">
+      {state.isGameOver && result && (
+        <section className="surface p-4 sm:p-5" aria-label="Game result">
+          <h1 className={`text-2xl font-bold ${result.tone}`}>{result.title}</h1>
+          <p className="mt-1 text-sm text-muted">{state.endReason}{local ? " · Unrated" : ""}</p>
+          {!local && finishState === "saving" && <p role="status" className="mt-2 text-sm text-muted">Updating Elo…</p>}
+          {!local && finishState === "done" && newElo !== null && (
+            <p className="mt-2 text-sm">
+              New Elo <span className="font-mono text-accent-strong">{newElo}</span>
+              {eloDelta !== null && (
+                <span className={`ml-2 font-mono text-xs ${eloDelta >= 0 ? "text-emerald-300" : "text-red-300"}`}>
+                  {eloDelta >= 0 ? "+" : ""}{eloDelta}
+                </span>
+              )}
+            </p>
           )}
-          {state.inCheck && !state.isGameOver && (
-            <span className="ml-2 font-semibold text-red-400">Check!</span>
-          )}
-        </p>
-      </div>
-
-      {/* Move list */}
-      <div className="flex-1 overflow-hidden rounded-xl border border-panel-border bg-panel">
-        <div className="border-b border-panel-border px-4 py-2 text-xs uppercase tracking-wider text-muted">
-          Moves
-        </div>
-        <ol className="max-h-40 overflow-y-auto px-2 py-1 font-mono text-sm sm:max-h-48 lg:max-h-88">
-          {rows.length === 0 && (
-            <li className="px-2 py-2 text-muted">No moves yet.</li>
-          )}
-          {rows.map((r) => (
-            <li key={r.n} className="flex gap-2 px-2 py-0.5">
-              <span className="w-6 text-muted">{r.n}.</span>
-              <span className="w-16">{r.white}</span>
-              <span className="w-16">{r.black ?? ""}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-
-      {/* Result banner */}
-      {state.isGameOver && state.result && (
-        <div className="rounded-xl border border-panel-border bg-panel p-4 text-center">
-          <p
-            className={`font-display text-2xl font-black ${RESULT_COPY[state.result].tone}`}
-          >
-            {RESULT_COPY[state.result].title}
-          </p>
-          <p className="mt-1 text-sm text-muted">{state.endReason}</p>
-
-          <div className="mt-3 min-h-6 text-sm">
-            {finishState === "saving" && (
-              <span className="text-muted">Updating Elo…</span>
-            )}
-            {finishState === "done" && newElo !== null && (
-              <span>
-                New Elo:{" "}
-                <span className="font-mono text-accent-strong">{newElo}</span>{" "}
-                {eloDelta !== null && (
-                  <span
-                    className={eloDelta >= 0 ? "text-emerald-400" : "text-red-400"}
-                  >
-                    ({eloDelta >= 0 ? "+" : ""}
-                    {eloDelta})
-                  </span>
-                )}
-              </span>
-            )}
-            {finishState === "error" && (
-              <span className="text-red-400">
-                Couldn&rsquo;t save the result.
-              </span>
-            )}
-          </div>
-
-          <div className="mt-4 flex gap-2">
+          {!local && finishState === "error" && <p role="status" className="mt-2 text-sm text-red-300">Couldn’t save the result.</p>}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {onReview && <button type="button" onClick={onReview} className="button button-primary flex-1">Review Game</button>}
             <Link
-              href="/new"
-              className="flex-1 rounded-lg border border-accent/50 bg-accent/15 py-2 text-sm font-semibold text-accent-strong hover:bg-accent/25"
+              href={local ? "/local" : "/new"}
+              onNavigate={onNavigateToLocal}
+              className={`button flex-1 ${onReview ? "button-secondary" : "button-primary"}`}
             >
-              New Game
+              {local ? "Game Library" : "New Game"}
             </Link>
-            <Link
-              href="/leaderboard"
-              className="flex-1 rounded-lg border border-panel-border py-2 text-sm hover:border-accent/50"
-            >
-              Leaderboard
-            </Link>
+            {!local && <Link href="/leaderboard" className="button button-secondary flex-1">Rankings</Link>}
           </div>
-        </div>
+        </section>
       )}
 
+      <section className="surface overflow-hidden" aria-label="Moves">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-panel-border px-4 py-3">
+          <h2 className="font-semibold">Moves</h2>
+          <p role="status" className="text-xs font-medium text-muted">
+            {status}{state.inCheck && !state.isGameOver && <span className="ml-2 text-red-300">Check</span>}
+          </p>
+        </div>
+        <div ref={moveList} className="max-h-72 min-h-28 overflow-y-auto sm:max-h-96">
+          {rows.length === 0 ? (
+            <p className="px-4 py-4 text-sm text-muted">No moves yet.</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="sr-only"><tr><th>Move</th><th>White</th><th>Black</th></tr></thead>
+              <tbody className="font-mono">
+                {rows.map(({ number, white, black }) => (
+                  <tr key={number} className="odd:bg-background/40">
+                    <th scope="row" className="w-12 px-4 py-2 text-right text-xs font-normal text-muted">{number}.</th>
+                    <td className="w-1/2 px-3 py-2">{white}</td>
+                    <td className="w-1/2 px-3 py-2">{black}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
       {quitControls}
-    </div>
+      {storageError && <p role="status" className="text-sm text-amber-200">{storageError}</p>}
+    </aside>
   );
 }

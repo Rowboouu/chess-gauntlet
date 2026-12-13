@@ -8,6 +8,7 @@ import type { PieceColor } from "@/lib/types";
 interface BoardProps {
   fen: string;
   orientation: "white" | "black";
+  lastMove?: { from: string; to: string } | null;
   /** The viewer's color. Only pieces of this color are draggable. */
   playerColor: PieceColor | null;
   /** Apply a player move now. Returns true if it was legal/accepted. */
@@ -26,6 +27,7 @@ interface BoardProps {
 
 const RED_MARK = { backgroundColor: "rgba(214, 59, 59, 0.55)" } as const;
 const PREMOVE_MARK = { backgroundColor: "rgba(255, 159, 64, 0.55)" } as const;
+const LAST_MOVE_MARK = { boxShadow: "inset 0 0 0 100vmax color-mix(in srgb, var(--board-mark) 40%, transparent)" } as const;
 
 /**
  * Thin wrapper over react-chessboard v5 (single `options` prop).
@@ -42,6 +44,7 @@ const PREMOVE_MARK = { backgroundColor: "rgba(255, 159, 64, 0.55)" } as const;
 export function Board({
   fen,
   orientation,
+  lastMove,
   playerColor,
   onMove,
   interactive,
@@ -63,6 +66,10 @@ export function Board({
 
   const squareStyles = useMemo(() => {
     const styles: Record<string, React.CSSProperties> = {};
+    if (lastMove) {
+      styles[lastMove.from] = LAST_MOVE_MARK;
+      styles[lastMove.to] = LAST_MOVE_MARK;
+    }
     if (preMove) {
       styles[preMove.from] = PREMOVE_MARK;
       styles[preMove.to] = PREMOVE_MARK;
@@ -70,11 +77,11 @@ export function Board({
     // Red marks layer on top, so right-click can mark a pre-move square too.
     for (const sq of Object.keys(marked)) styles[sq] = RED_MARK;
     return styles;
-  }, [marked, preMove]);
+  }, [lastMove, marked, preMove]);
 
   return (
     <div
-      className="overflow-hidden rounded-xl border border-panel-border shadow-2xl touch-none"
+      className="touch-none overflow-hidden rounded-lg border border-white/10 bg-[var(--board-dark)] shadow-xl shadow-black/25"
       onContextMenu={(e) => e.preventDefault()}
     >
       <Chessboard
@@ -94,8 +101,10 @@ export function Board({
           },
           showNotation: true,
           animationDurationInMs: 200,
-          darkSquareStyle: { backgroundColor: "#5b4a36" },
-          lightSquareStyle: { backgroundColor: "#cdbb94" },
+          darkSquareStyle: { backgroundColor: "var(--board-dark)" },
+          lightSquareStyle: { backgroundColor: "var(--board-light)" },
+          darkSquareNotationStyle: { color: "var(--board-light)" },
+          lightSquareNotationStyle: { color: "var(--background)" },
           boardStyle: { width: "100%" },
           squareStyles,
           onPieceDrop: ({ sourceSquare, targetSquare }) => {

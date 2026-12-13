@@ -23,9 +23,9 @@ export function SoundToggle() {
       onClick={toggle}
       aria-label={muted ? "Unmute sounds" : "Mute sounds"}
       title={muted ? "Unmute sounds" : "Mute sounds"}
-      className="rounded-lg border border-panel-border px-3 py-1.5 text-lg transition-colors hover:border-accent/60"
+      className="button button-secondary whitespace-nowrap text-xs"
     >
-      {muted ? "🔇" : "🔊"}
+      {muted ? "Sound off" : "Sound on"}
     </button>
   );
 }

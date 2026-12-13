@@ -13,16 +13,18 @@ export function Clock({ label, ms, active, untimed }: ClockProps) {
   const low = !untimed && ms < 30_000;
   return (
     <div
-      className={`flex items-center justify-between rounded-lg border px-2 py-1.5 transition-colors sm:px-3 sm:py-2 ${
+      role="timer"
+      aria-label={`${label ? `${label}: ` : ""}${untimed ? "unlimited" : formatClock(ms)}${active ? ", active" : ""}`}
+      className={`flex min-h-11 items-center justify-between rounded-lg border px-2 py-1.5 transition-colors sm:px-3 sm:py-2 ${
         active
-          ? "border-accent bg-accent/15"
-          : "border-panel-border bg-panel/40"
+          ? "border-accent bg-accent/15 shadow-[inset_0_0_0_1px_rgba(233,185,97,0.12)]"
+          : "border-panel-border bg-background/55"
       }`}
     >
-      <span className="text-sm text-muted">{label}</span>
+      {label && <span className="text-sm text-muted">{label}</span>}
       <span
         className={`font-mono text-lg font-semibold tabular-nums sm:text-xl ${
-          untimed ? "text-muted" : low ? "text-red-400" : "text-foreground"
+          untimed ? "text-muted" : low ? "text-red-300" : active ? "text-accent-strong" : "text-foreground"
         }`}
       >
         {untimed ? "∞" : formatClock(ms)}

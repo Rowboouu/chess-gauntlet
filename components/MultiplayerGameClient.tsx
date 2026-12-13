@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Chess, type Move, type Square } from "chess.js";
@@ -478,6 +478,22 @@ export function MultiplayerGameClient({
     !!myColor && !isMyTurn && game.status === "in_progress";
   const orientation: "white" | "black" =
     myColor === "b" ? "black" : "white";
+  const playedMoves = useMemo(() => {
+    const chess = new Chess();
+    try { if (game.pgn) chess.loadPgn(game.pgn); } catch { return [] as Move[]; }
+    return chess.history({ verbose: true }) as Move[];
+  }, [game.pgn]);
+  const lastMove = playedMoves.at(-1);
+  const moveRows = useMemo(() => {
+    const rows = new Map<number, { white?: Move; black?: Move }>();
+    for (const [index, move] of playedMoves.entries()) {
+      const moveNumber = Math.floor(index / 2) + 1;
+      const row = rows.get(moveNumber) ?? {};
+      row[move.color === "w" ? "white" : "black"] = move;
+      rows.set(moveNumber, row);
+    }
+    return [...rows.entries()];
+  }, [playedMoves]);
 
   // Top clock = opponent (or black if we're not a participant).
   const topProfile = myColor === "b" ? whiteProfile : blackProfile;
@@ -540,8 +556,8 @@ export function MultiplayerGameClient({
   return (
     <>
       <AppHeader right={<SoundToggle />} />
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-3 px-3 py-3 sm:gap-6 sm:px-4 sm:py-6 lg:flex-row lg:items-start">
-        <div className="mx-auto w-full max-w-[min(96vw,640px)] lg:flex-1">
+      <main className="match-layout flex-1">
+        <div className="match-board">
           <div className="mb-2">
             <PlayerStrip
               profile={topProfile}
@@ -564,6 +580,7 @@ export function MultiplayerGameClient({
           <Board
             fen={game.fen}
             orientation={orientation}
+            lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
             playerColor={myColor}
             onMove={onMove}
             interactive={interactive}
@@ -588,10 +605,10 @@ export function MultiplayerGameClient({
           </div>
         </div>
 
-        <aside className="flex w-full flex-col gap-3 sm:gap-4 lg:w-72">
+        <aside className="flex min-w-0 flex-col gap-3">
           {/* Spectator banner — visible when you're watching someone else's game */}
           {!myColor && game.status !== "waiting" && (
-            <div className="rounded-xl border border-panel-border bg-panel p-3 text-center">
+            <div className="surface p-3 text-center">
               <p className="text-xs uppercase tracking-wider text-muted">
                 Spectating
               </p>
@@ -605,7 +622,7 @@ export function MultiplayerGameClient({
 
           {/* Status / waiting room */}
           {game.status === "waiting" && (
-            <div className="rounded-xl border border-panel-border bg-panel p-4">
+            <div className="surface p-4">
               <p className="text-xs uppercase tracking-wider text-muted">
                 Waiting room
               </p>
@@ -619,12 +636,12 @@ export function MultiplayerGameClient({
                 <input
                   readOnly
                   value={shareHref}
-                  className="flex-1 truncate rounded-lg border border-panel-border bg-background px-3 py-2 text-sm"
+                  className="min-w-0 flex-1 truncate rounded-lg border border-panel-border bg-background px-3 py-2 text-sm"
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <button
                   onClick={copyShare}
-                  className="rounded-lg border border-accent/50 bg-accent/15 px-3 text-sm font-semibold text-accent-strong hover:bg-accent/25"
+                  className="button button-primary"
                 >
                   {copied ? "Copied" : "Copy"}
                 </button>
@@ -644,7 +661,7 @@ export function MultiplayerGameClient({
 
           {/* Opponent draw offer banner */}
           {opponentOfferingDraw && (
-            <div className="rounded-xl border border-accent/50 bg-accent/10 p-3">
+            <div className="surface border-accent/50 p-3">
               <p className="text-sm font-semibold text-accent-strong">
                 Opponent offers a draw
               </p>
@@ -652,14 +669,14 @@ export function MultiplayerGameClient({
                 <button
                   onClick={acceptDraw}
                   disabled={busy !== null}
-                  className="flex-1 rounded-lg border border-accent/60 bg-accent/20 py-1.5 text-sm font-semibold text-accent-strong transition-colors hover:bg-accent/30 disabled:opacity-50"
+                  className="button button-primary flex-1"
                 >
                   {busy === "accept" ? "Accepting…" : "Accept"}
                 </button>
                 <button
                   onClick={declineDraw}
                   disabled={busy !== null}
-                  className="flex-1 rounded-lg border border-panel-border py-1.5 text-sm transition-colors hover:border-accent/50 disabled:opacity-50"
+                  className="button button-secondary flex-1"
                 >
                   {busy === "decline" ? "Declining…" : "Decline"}
                 </button>
@@ -669,11 +686,11 @@ export function MultiplayerGameClient({
 
           {/* In-game actions */}
           {game.status === "in_progress" && myColor && (
-            <div className="flex flex-col gap-2 rounded-xl border border-panel-border bg-panel p-3">
+            <div className="surface flex flex-col gap-2 p-3">
               <button
                 onClick={offerDraw}
                 disabled={busy !== null || myOfferPending}
-                className="rounded-lg border border-panel-border py-2 text-sm transition-colors hover:border-accent/50 disabled:opacity-50"
+                className="button button-secondary w-full"
               >
                 {busy === "offer"
                   ? "Offering draw…"
@@ -693,14 +710,14 @@ export function MultiplayerGameClient({
 
           {/* Result */}
           {game.status === "completed" && viewerResult && (
-            <div className="rounded-xl border border-panel-border bg-panel p-4 text-center">
+            <div className="surface p-4 text-center">
               <p
                 className={`font-display text-2xl font-black ${
                   viewerResult === "Victory"
-                    ? "text-emerald-400"
+                    ? "text-teal-300"
                     : viewerResult === "Defeat"
                       ? "text-red-400"
-                      : "text-amber-300"
+                      : "text-accent-strong"
                 }`}
               >
                 {viewerResult}
@@ -718,7 +735,7 @@ export function MultiplayerGameClient({
                   </span>{" "}
                   <span
                     className={
-                      myDelta >= 0 ? "text-emerald-400" : "text-red-400"
+                    myDelta >= 0 ? "text-teal-300" : "text-red-300"
                     }
                   >
                     ({myDelta >= 0 ? "+" : ""}
@@ -728,14 +745,22 @@ export function MultiplayerGameClient({
               )}
               <div className="mt-4 flex gap-2">
                 <Link
+                  href={`/mp/${game.id}?review=1`}
+                  className="button button-secondary flex-1"
+                >
+                  Review Game
+                </Link>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <Link
                   href="/new"
-                  className="flex-1 rounded-lg border border-accent/50 bg-accent/15 py-2 text-sm font-semibold text-accent-strong hover:bg-accent/25"
+                  className="button button-primary flex-1"
                 >
                   New Game
                 </Link>
                 <Link
                   href="/leaderboard"
-                  className="flex-1 rounded-lg border border-panel-border py-2 text-sm hover:border-accent/50"
+                  className="button button-secondary flex-1"
                 >
                   Leaderboard
                 </Link>
@@ -743,8 +768,34 @@ export function MultiplayerGameClient({
             </div>
           )}
 
+          <section className="surface overflow-hidden" aria-label="Move history">
+            <h2 className="border-b border-panel-border px-4 py-3 text-sm font-semibold">
+              Move history
+            </h2>
+            {moveRows.length === 0 ? (
+              <p className="px-4 py-5 text-sm text-muted">No moves yet.</p>
+            ) : (
+              <div className="max-h-72 overflow-y-auto p-2">
+                <div className="grid grid-cols-[2.5rem_1fr_1fr] gap-x-2 text-sm">
+                  <span className="px-2 py-1 text-xs text-muted">#</span>
+                  <span className="px-2 py-1 text-xs text-muted">White</span>
+                  <span className="px-2 py-1 text-xs text-muted">Black</span>
+                  {moveRows.map(([number, pair]) => (
+                    <Fragment key={number}>
+                      <span className="self-center px-2 text-right text-xs text-muted">
+                        {number}.
+                      </span>
+                      <span className="rounded-md px-2 py-1.5">{pair.white?.san ?? ""}</span>
+                      <span className="rounded-md px-2 py-1.5">{pair.black?.san ?? ""}</span>
+                    </Fragment>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
           {error && (
-            <p className="rounded-lg bg-red-950/40 px-3 py-2 text-sm text-red-300">
+            <p role="alert" className="rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-sm text-red-300">
               {error}
             </p>
           )}
@@ -815,7 +866,7 @@ function PlayerStrip({
   elo?: number;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div aria-current={active ? "true" : undefined} className={`surface flex items-center justify-between gap-3 px-3 py-2 ${active ? "border-accent/80 ring-1 ring-accent/20" : ""}`}>
       <div className="flex items-baseline gap-2 truncate">
         <span className="truncate font-medium">
           {profile?.username ?? fallbackLabel}
@@ -823,6 +874,7 @@ function PlayerStrip({
         {elo !== undefined && (
           <span className="text-xs text-accent">{elo}</span>
         )}
+        {active && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-accent-strong">To move</span>}
       </div>
       <div className="w-32 shrink-0">
         <Clock label="" ms={ms} active={active} untimed={untimed} />

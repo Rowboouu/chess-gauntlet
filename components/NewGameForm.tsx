@@ -120,19 +120,22 @@ export function NewGameForm({
         : "Start";
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="flex min-w-0 flex-col gap-3">
       {/* Mode tabs */}
-      <div className="flex rounded-xl border border-panel-border p-1">
+      <div role="group" aria-label="Game mode" className="flex overflow-x-auto rounded-xl border border-panel-border bg-panel/60 p-1">
         {(["gauntlet", "free", "multiplayer"] as Tab[]).map((t) => (
           <button
             key={t}
+            type="button"
+            aria-pressed={tab === t}
             onClick={() => {
               setTab(t);
               setError(null);
             }}
-            className={`flex-1 rounded-lg px-4 py-2.5 font-display font-semibold tracking-wide transition-colors ${
+            className={`min-w-0 flex-1 rounded-lg px-1.5 py-2.5 text-sm font-semibold transition-colors sm:px-3 ${
               tab === t
-                ? "bg-accent/20 text-accent-strong"
+                ? "bg-accent text-[#171108]"
                 : "text-muted hover:text-foreground"
             }`}
           >
@@ -142,7 +145,7 @@ export function NewGameForm({
       </div>
 
       {/* Mode-specific panel */}
-      <div className="rounded-xl border border-panel-border bg-panel p-5">
+      <div className="surface min-h-44 p-4 sm:p-5">
         {tab === "gauntlet" &&
           (gauntletDone ? (
             <p className="text-accent-strong">
@@ -208,8 +211,10 @@ export function NewGameForm({
           </div>
         )}
       </div>
+      </div>
 
       {/* Color choice */}
+      <section className="surface flex flex-col gap-4 p-4 sm:p-5">
       <div>
         <p className="mb-2 text-xs uppercase tracking-wider text-muted">
           Play as
@@ -224,11 +229,13 @@ export function NewGameForm({
           ).map(([value, label]) => (
             <button
               key={value}
+              type="button"
+              aria-pressed={color === value}
               onClick={() => setColor(value)}
-              className={`flex-1 rounded-lg border px-4 py-2.5 transition-colors ${
+              className={`button min-h-10 flex-1 px-2 text-xs sm:text-sm ${
                 color === value
                   ? "border-accent bg-accent/15 text-accent-strong"
-                  : "border-panel-border hover:border-accent/50"
+                  : "button-secondary"
               }`}
             >
               {label}
@@ -238,18 +245,20 @@ export function NewGameForm({
       </div>
 
       {error && (
-        <p className="rounded-lg bg-red-950/40 px-3 py-2 text-sm text-red-300">
+        <p role="alert" className="rounded-lg bg-red-950/40 px-3 py-2 text-sm text-red-300">
           {error}
         </p>
       )}
 
       <button
+        type="button"
         onClick={start}
         disabled={starting}
-        className="rounded-xl border border-accent/50 bg-accent/15 py-3.5 font-display text-lg font-semibold tracking-wide text-accent-strong transition-colors hover:bg-accent/25 disabled:opacity-50"
+        className="button button-primary mt-auto w-full py-3 font-display tracking-wide"
       >
         {ctaLabel}
       </button>
+      </section>
     </div>
   );
 }

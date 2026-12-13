@@ -1,11 +1,16 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { Title } from "@/components/Title";
+import { AppHeader } from "@/components/AppHeader";
 
 type Mode = "signin" | "signup";
+const hasSupabaseConfig = Boolean(
+  process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+);
 
 export default function LoginPage() {
   // useSearchParams requires a Suspense boundary in statically-rendered pages.
@@ -19,7 +24,13 @@ export default function LoginPage() {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/";
+  const requestedNext = searchParams.get("next") || "/online";
+  const nextPath =
+    requestedNext.startsWith("/") &&
+    !requestedNext.startsWith("//") &&
+    !requestedNext.includes("\\")
+      ? requestedNext
+      : "/online";
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,6 +40,8 @@ function LoginForm() {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const callbackError = searchParams.get("error") === "callback";
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -36,6 +49,11 @@ function LoginForm() {
 
     if (mode === "signup" && password !== passwordConfirm) {
       setError("Passwords don't match");
+      return;
+    }
+
+    if (!hasSupabaseConfig) {
+      setError("Online sign-in is not configured. You can still play locally.");
       return;
     }
 
@@ -87,14 +105,22 @@ function LoginForm() {
   }
 
   return (
-    <main className="flex flex-1 flex-col items-center justify-center px-4 py-10">
-      <div className="mb-8">
-        <Title />
+    <>
+    <AppHeader homeHref="/" publicOnly />
+    <main className="shell flex flex-1 flex-col items-center justify-center py-8 sm:py-12">
+      <section className="surface w-full max-w-md p-5 shadow-xl sm:p-7">
+      <div className="mb-6">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-accent">Online account</p>
+        <h1 className="font-brand text-2xl font-bold">{mode === "signin" ? "Welcome back" : "Join the gauntlet"}</h1>
+        <p className="mt-2 text-sm text-muted">Sign in to play rated games and track your climb.</p>
       </div>
+      <Link href="/local" className="button button-secondary mb-5 w-full text-sm">
+        Play locally without signing in
+      </Link>
 
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-panel-border bg-panel p-6 shadow-xl"
+        className="w-full"
       >
         <div className="mb-5 flex rounded-lg border border-panel-border p-1 text-sm">
           {(["signin", "signup"] as Mode[]).map((m) => (
@@ -108,8 +134,8 @@ function LoginForm() {
               }}
               className={`flex-1 rounded-md py-2 font-medium transition-colors ${
                 mode === m
-                  ? "bg-accent/20 text-accent-strong"
-                  : "text-muted hover:text-foreground"
+                  ? "bg-accent text-[#171108]"
+                  : "text-muted hover:bg-background hover:text-foreground"
               }`}
             >
               {m === "signin" ? "Sign In" : "Create Account"}
@@ -125,7 +151,7 @@ function LoginForm() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               maxLength={20}
-              className="w-full rounded-lg border border-panel-border bg-background px-3 py-2 outline-none focus:border-accent"
+              className="w-full rounded-lg border border-panel-border bg-background px-3 py-2.5 outline-none focus:border-accent"
               placeholder="grandmaster99"
             />
           </label>
@@ -138,7 +164,7 @@ function LoginForm() {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-lg border border-panel-border bg-background px-3 py-2 outline-none focus:border-accent"
+            className="w-full rounded-lg border border-panel-border bg-background px-3 py-2.5 outline-none focus:border-accent"
             placeholder="you@example.com"
           />
         </label>
@@ -151,7 +177,7 @@ function LoginForm() {
             minLength={6}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-lg border border-panel-border bg-background px-3 py-2 outline-none focus:border-accent"
+            className="w-full rounded-lg border border-panel-border bg-background px-3 py-2.5 outline-none focus:border-accent"
             placeholder="••••••••"
           />
           {mode === "signup" && (
@@ -172,15 +198,22 @@ function LoginForm() {
               minLength={6}
               value={passwordConfirm}
               onChange={(e) => setPasswordConfirm(e.target.value)}
-              className="w-full rounded-lg border border-panel-border bg-background px-3 py-2 outline-none focus:border-accent"
+              className="w-full rounded-lg border border-panel-border bg-background px-3 py-2.5 outline-none focus:border-accent"
               placeholder="••••••••"
             />
           </label>
         )}
 
-        {error && (
+        {!hasSupabaseConfig && (
+          <p className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-strong">
+            Online sign-in is not configured. Local Stockfish play is available
+            without an account.
+          </p>
+        )}
+        {(error || callbackError) && (
           <p className="mb-3 rounded-lg bg-red-950/40 px-3 py-2 text-sm text-red-300">
-            {error}
+            {error ||
+              "The sign-in link could not be completed. Please try again."}
           </p>
         )}
         {notice && (
@@ -191,8 +224,8 @@ function LoginForm() {
 
         <button
           type="submit"
-          disabled={loading}
-          className="w-full rounded-lg border border-accent/50 bg-accent/15 py-2.5 font-display font-semibold tracking-wide text-accent-strong transition-colors hover:bg-accent/25 disabled:opacity-50"
+          disabled={loading || !hasSupabaseConfig}
+          className="button button-primary w-full font-display tracking-wide"
         >
           {loading
             ? "Please wait…"
@@ -201,6 +234,8 @@ function LoginForm() {
               : "Create Account"}
         </button>
       </form>
+      </section>
     </main>
+    </>
   );
 }

@@ -28,6 +28,7 @@ export interface ChessGameState {
   /** Human-readable end reason, e.g. "Checkmate", "Stalemate". */
   endReason: string | null;
   history: string[]; // SAN moves
+  lastMove: { from: string; to: string } | null;
   inCheck: boolean;
 }
 
@@ -282,6 +283,8 @@ function deriveState(
     }
   }
 
+  const moves = game.history({ verbose: true });
+  const lastMove = moves.at(-1);
   return {
     fen: game.fen(),
     pgn: game.pgn(),
@@ -290,7 +293,8 @@ function deriveState(
     isGameOver: over,
     result,
     endReason,
-    history: game.history(),
+    history: moves.map((move) => move.san),
+    lastMove: lastMove ? { from: lastMove.from, to: lastMove.to } : null,
     inCheck: game.inCheck(),
   };
 }

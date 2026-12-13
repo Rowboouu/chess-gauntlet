@@ -8,6 +8,8 @@ global leaderboard. Built with **Next.js (App Router)**, **Tailwind CSS**, **Sup
 
 - **Gauntlet mode** — 10 fixed-strength bot rungs (500 → 2400 Elo). Beat one to unlock the next.
 - **Free play** — pick any rung as a one-off rated game.
+- **Local play** — play Stockfish without signing in and keep up to five games in your browser, including PGN imports.
+- **Game review** — replay completed matches and imported PGNs move by move, with Stockfish evaluation and a suggested move for the position on the board.
 - **Standard Elo**, computed **server-side** so the leaderboard can't be faked.
 - **Saved games** — leave mid-game and "Continue" resumes the exact position.
 - **Global leaderboard** tied to Supabase Auth accounts.
@@ -15,10 +17,12 @@ global leaderboard. Built with **Next.js (App Router)**, **Tailwind CSS**, **Sup
 
 ## Setup
 
+For Local Play, install the dependencies and run `pnpm dev`, then choose **Play Locally** from the home screen. The Supabase setup below is for online play.
+
 ### 1. Install
 
 ```bash
-npm install
+pnpm install --frozen-lockfile
 ```
 
 ### 2. Create a Supabase project
@@ -35,26 +39,28 @@ At [supabase.com](https://supabase.com) → New project. Then:
 ### 3. Environment variables
 
 ```bash
-cp .env.local.example .env.local
+cp .env.example .env.local
 ```
 
 Fill in from **Project Settings → API**:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` — server-only; used by the `finish-game` route to apply Elo. **Never** expose it to the browser.
+- `SUPABASE_SERVICE_ROLE_KEY` — server-only key used to apply Elo, manage multiplayer games, and send Realtime broadcasts.
 
 ### 4. Run
 
 ```bash
-npm run dev
+pnpm dev
 ```
 
 Open http://localhost:3000.
 
 ## How it fits together
 
-- `app/page.tsx` — home screen (New Game / Continue / Leaderboards / Quit).
+- `app/page.tsx` — home screen with local and online entry points.
+- `app/local` — browser-only Stockfish play, saved game library, PGN import, and review.
+- `app/online` — online dashboard (New Game / Continue / Leaderboards / Quit).
 - `app/new` — choose Gauntlet (next rung) or Free Play (any difficulty) + color.
 - `app/game/[id]` — the board. `components/GameClient.tsx` wires `useChessGame` (chess.js +
   Stockfish) to the UI, autosaves FEN/PGN, and on game-over POSTs to `app/api/finish-game`.
