@@ -8,6 +8,7 @@ import type { PieceColor } from "@/lib/types";
 interface BoardProps {
   fen: string;
   orientation: "white" | "black";
+  compact?: boolean;
   lastMove?: { from: string; to: string } | null;
   /** The viewer's color. Only pieces of this color are draggable. */
   playerColor: PieceColor | null;
@@ -44,6 +45,7 @@ const LAST_MOVE_MARK = { boxShadow: "inset 0 0 0 100vmax color-mix(in srgb, var(
 export function Board({
   fen,
   orientation,
+  compact = false,
   lastMove,
   playerColor,
   onMove,
@@ -86,7 +88,7 @@ export function Board({
     >
       <Chessboard
         options={{
-          id: "gauntlet-board",
+          id: compact ? "gauntlet-preview-board" : "gauntlet-board",
           position: fen,
           boardOrientation: orientation,
           allowDragging: interactive || acceptPreMoves,
@@ -99,8 +101,8 @@ export function Board({
             const pColor = String(piece.pieceType ?? "")[0];
             return pColor === playerColor;
           },
-          showNotation: true,
-          animationDurationInMs: 200,
+          showNotation: !compact,
+          animationDurationInMs: compact ? 0 : 200,
           darkSquareStyle: { backgroundColor: "var(--board-dark)" },
           lightSquareStyle: { backgroundColor: "var(--board-light)" },
           darkSquareNotationStyle: { color: "var(--board-light)" },

@@ -60,9 +60,9 @@ export function GameStatus({
   const result = state.result ? RESULTS[state.result] : null;
 
   return (
-    <aside className="grid min-w-0 content-start gap-3 sm:gap-4" aria-label="Match details">
+    <aside className="live-match-sidebar flex min-w-0 flex-col gap-3" aria-label="Match details">
       {state.isGameOver && result && (
-        <section className="surface p-4 sm:p-5" aria-label="Game result">
+        <section className="surface p-4" aria-label="Game result">
           <h1 className={`text-2xl font-bold ${result.tone}`}>{result.title}</h1>
           <p className="mt-1 text-sm text-muted">{state.endReason}{local ? " · Unrated" : ""}</p>
           {!local && finishState === "saving" && <p role="status" className="mt-2 text-sm text-muted">Updating Elo…</p>}
@@ -91,14 +91,14 @@ export function GameStatus({
         </section>
       )}
 
-      <section className="surface overflow-hidden" aria-label="Moves">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-panel-border px-4 py-3">
+      <section className="live-match-history surface flex min-h-0 flex-col overflow-hidden" aria-label="Moves">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-panel-border px-4 py-2.5">
           <h2 className="font-semibold">Moves</h2>
           <p role="status" className="text-xs font-medium text-muted">
             {status}{state.inCheck && !state.isGameOver && <span className="ml-2 text-red-300">Check</span>}
           </p>
         </div>
-        <div ref={moveList} className="max-h-72 min-h-28 overflow-y-auto sm:max-h-96">
+        <div ref={moveList} className="live-match-move-list min-h-0 overflow-y-auto">
           {rows.length === 0 ? (
             <p className="px-4 py-4 text-sm text-muted">No moves yet.</p>
           ) : (

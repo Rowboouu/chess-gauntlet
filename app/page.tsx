@@ -26,7 +26,7 @@ export default function HomePage() {
             <p className="mt-3 text-sm text-muted">Local play and game review are available without an account.</p>
           </div>
 
-          <div className="surface mx-auto w-full max-w-[35rem] p-2.5 sm:p-3">
+          <div className="surface mx-auto w-full max-w-[40rem] p-2.5 sm:p-3">
             <div className="mb-2 flex items-center justify-between gap-2 px-1 text-xs">
               <span className="font-medium">Italian Game</span>
               <span className="font-mono text-muted">1. e4 e5 2. Nf3 Nc6 3. Bc4</span>

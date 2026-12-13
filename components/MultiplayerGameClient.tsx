@@ -556,9 +556,9 @@ export function MultiplayerGameClient({
   return (
     <>
       <AppHeader right={<SoundToggle />} />
-      <main className="match-layout flex-1">
+      <main className="match-layout live-match-layout flex-1">
         <div className="match-board">
-          <div className="mb-2">
+          <div className="mb-1">
             <PlayerStrip
               profile={topProfile}
               ms={topMs}
@@ -590,7 +590,7 @@ export function MultiplayerGameClient({
             onClearPreMove={clearPreMove}
           />
 
-          <div className="mt-2">
+          <div className="mt-1">
             <PlayerStrip
               profile={bottomProfile}
               ms={bottomMs}
@@ -605,7 +605,7 @@ export function MultiplayerGameClient({
           </div>
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-3">
+        <aside className="live-match-sidebar flex min-w-0 flex-col gap-2">
           {/* Spectator banner — visible when you're watching someone else's game */}
           {!myColor && game.status !== "waiting" && (
             <div className="surface p-3 text-center">
@@ -686,11 +686,11 @@ export function MultiplayerGameClient({
 
           {/* In-game actions */}
           {game.status === "in_progress" && myColor && (
-            <div className="surface flex flex-col gap-2 p-3">
+            <div className="surface grid grid-cols-2 gap-2 p-2">
               <button
                 onClick={offerDraw}
                 disabled={busy !== null || myOfferPending}
-                className="button button-secondary w-full"
+                className="button button-secondary min-w-0 w-full px-2 text-xs sm:text-sm"
               >
                 {busy === "offer"
                   ? "Offering draw…"
@@ -768,14 +768,14 @@ export function MultiplayerGameClient({
             </div>
           )}
 
-          <section className="surface overflow-hidden" aria-label="Move history">
-            <h2 className="border-b border-panel-border px-4 py-3 text-sm font-semibold">
+          <section className="live-match-history surface flex min-h-0 flex-col overflow-hidden" aria-label="Move history">
+            <h2 className="shrink-0 border-b border-panel-border px-4 py-2 text-sm font-semibold">
               Move history
             </h2>
             {moveRows.length === 0 ? (
               <p className="px-4 py-5 text-sm text-muted">No moves yet.</p>
             ) : (
-              <div className="max-h-72 overflow-y-auto p-2">
+              <div className="live-match-move-list min-h-0 overflow-y-auto p-2">
                 <div className="grid grid-cols-[2.5rem_1fr_1fr] gap-x-2 text-sm">
                   <span className="px-2 py-1 text-xs text-muted">#</span>
                   <span className="px-2 py-1 text-xs text-muted">White</span>
@@ -839,7 +839,7 @@ function ConfirmingButton({
         setArmed(false);
       }}
       disabled={disabled}
-      className={`rounded-lg border py-2 text-sm font-semibold transition-colors disabled:opacity-50 ${
+      className={`w-full min-w-0 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors disabled:opacity-50 sm:text-sm ${
         armed
           ? "border-red-500 bg-red-700/40 text-red-100"
           : "border-red-900/50 bg-red-950/30 text-red-300 hover:border-red-700 hover:bg-red-900/30"

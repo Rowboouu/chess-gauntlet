@@ -21,10 +21,11 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // These routes are intentionally independent of Supabase. In particular,
-  // local play must remain reachable when the online service is unconfigured.
+  // local play and PGN review must work when the online service is unconfigured.
   if (
     pathname === "/" ||
     isPathOrChild(pathname, "/local") ||
+    pathname === "/review" ||
     pathname === "/login" ||
     pathname === "/auth/callback"
   ) {

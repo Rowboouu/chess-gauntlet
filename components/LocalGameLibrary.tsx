@@ -90,7 +90,7 @@ export function LocalGameLibrary({ games, storageError, onStart, onOpen, onDelet
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
+    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 sm:mb-6">
         <div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">

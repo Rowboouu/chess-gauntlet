@@ -92,8 +92,8 @@ export function BotGame({
         onLocalNavigate={navigateToLocal}
         publicOnly={Boolean(onReturnToLocal)}
       />
-      <main className="match-layout flex-1">
-        <div className="match-board grid gap-2.5">
+      <main className="match-layout live-match-layout flex-1">
+        <div className="match-board grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
           <PlayerSeat
             name={bot.name}
             detail={`Stockfish · Level ${bot.level} · ${bot.elo} Elo`}
@@ -152,8 +152,8 @@ function PlayerSeat({ name, detail, color, active, remainingMs }: {
   remainingMs?: number;
 }) {
   return (
-    <div className={`flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2 ${active ? "border-accent/40 bg-accent/8" : "border-panel-border bg-panel/60"}`}>
-      <span aria-hidden="true" className={`grid size-9 shrink-0 place-items-center rounded-md font-serif text-2xl ${color === "w" ? "bg-[var(--board-light)] text-background" : "bg-panel-border text-foreground"}`}>
+    <div className={`flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 ${active ? "border-accent/40 bg-accent/8" : "border-panel-border bg-panel/60"}`}>
+      <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-md font-serif text-xl ${color === "w" ? "bg-[var(--board-light)] text-background" : "bg-panel-border text-foreground"}`}>
         {color === "w" ? "♔" : "♚"}
       </span>
       <div className="min-w-0">

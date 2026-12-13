@@ -22,7 +22,7 @@ export default async function NewGamePage() {
     <>
       <AppHeader />
       <main className="shell flex-1 py-6 sm:py-8">
-        <div className="mx-auto w-full max-w-3xl">
+        <div className="mx-auto w-full max-w-4xl">
         <p className="mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-accent">Set up a match</p>
         <h1 className="mb-5 font-brand text-3xl font-bold">New Game</h1>
         <NewGameForm
