@@ -17,6 +17,25 @@ function loginRedirect(request: NextRequest) {
   return NextResponse.redirect(url);
 }
 
+function onlineUnavailable(request: NextRequest) {
+  const response = NextResponse.redirect(new URL("/online-unavailable", request.url));
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
+async function isOnlineAvailable(supabaseUrl: string, supabaseAnonKey: string) {
+  try {
+    const response = await fetch(new URL("auth/v1/health", `${supabaseUrl.replace(/\/$/, "")}/`), {
+      headers: { apikey: supabaseAnonKey },
+      cache: "no-store",
+      signal: AbortSignal.timeout(2500),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -26,6 +45,7 @@ export async function proxy(request: NextRequest) {
     pathname === "/" ||
     isPathOrChild(pathname, "/local") ||
     pathname === "/review" ||
+    pathname === "/online-unavailable" ||
     pathname === "/login" ||
     pathname === "/auth/callback"
   ) {
@@ -34,6 +54,9 @@ export async function proxy(request: NextRequest) {
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (pathname === "/online" && (!supabaseUrl || !supabaseAnonKey || !await isOnlineAvailable(supabaseUrl, supabaseAnonKey))) {
+    return onlineUnavailable(request);
+  }
   if (!supabaseUrl || !supabaseAnonKey) return loginRedirect(request);
 
   let response = NextResponse.next({ request });

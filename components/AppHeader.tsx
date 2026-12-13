@@ -120,7 +120,7 @@ export function AppHeader({
           className={`${menuOpen ? "flex" : "hidden"} absolute inset-x-4 top-full flex-col gap-1 rounded-lg border border-panel-border bg-background p-2 text-sm font-medium text-muted shadow-xl lg:static lg:col-start-2 lg:row-start-1 lg:flex lg:flex-row lg:items-center lg:justify-center lg:gap-x-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none`}
         >
           <NavLink href="/local" icon="local" onClick={() => setMenuOpen(false)} onNavigate={onLocalNavigate}>Local Play</NavLink>
-          <NavLink href="/online" icon="online" onClick={() => setMenuOpen(false)} prefetch={publicOnly ? false : undefined}>Online Play</NavLink>
+          <NavLink href="/online" icon="online" onClick={() => setMenuOpen(false)} prefetch={false}>Online Play</NavLink>
           <NavLink href="/review" icon="review" onClick={() => setMenuOpen(false)}>Review</NavLink>
           {!publicOnly && <NavLink href="/leaderboard" icon="rankings" onClick={() => setMenuOpen(false)}>Rankings</NavLink>}
         </nav>

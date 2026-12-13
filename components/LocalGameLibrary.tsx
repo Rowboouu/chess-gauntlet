@@ -219,7 +219,7 @@ function LibraryRow({ game, featured, stage, setStage, onOpen, onRemove }: {
               </span>
             </span>
             <span className="mt-1 block text-xs text-muted">
-              {kind}{timeControlLabel && " Â· " + timeControlLabel} Â· {date}
+              {[kind, timeControlLabel, date].filter(Boolean).join(" \u00b7 ")}
             </span>
           </span>
         </div>
@@ -246,7 +246,7 @@ function LibraryRow({ game, featured, stage, setStage, onOpen, onRemove }: {
             aria-controls={stage ? menuId : undefined}
             onClick={() => setStage(stage ? undefined : "menu")}
           >
-            <span aria-hidden="true">â‹¯</span>
+            <span aria-hidden="true">&hellip;</span>
           </button>
           {stage === "menu" && (
             <div id={menuId} className="surface absolute right-0 top-full z-10 mt-1 w-max p-1 shadow-xl">
