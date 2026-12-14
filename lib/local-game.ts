@@ -11,7 +11,7 @@ function pgnByteLength(pgn: string): number {
   return new TextEncoder().encode(pgn).byteLength;
 }
 
-export const LOCAL_GAME_LIMIT = 10;
+export const LOCAL_LIBRARY_MAX_BYTES = 4 * 1024 * 1024;
 
 export interface LocalBotGame {
   id: string;
@@ -35,6 +35,24 @@ export interface LocalImportedGame {
 }
 
 export type LocalGame = LocalBotGame | LocalImportedGame;
+
+// Use two bytes per UTF-16 code unit to estimate localStorage string usage.
+export function getLocalGameSizeBytes(game: LocalGame): number {
+  return JSON.stringify(game).length * 2;
+}
+
+export function getLocalLibrarySizeBytes(games: readonly LocalGame[]): number {
+  return games.length ? JSON.stringify(games).length * 2 : 0;
+}
+
+/** Recognize browser quota errors across modern and legacy implementations. */
+export function isLocalStorageQuotaError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const candidate = error as { name?: unknown; code?: unknown };
+  return candidate.name === "QuotaExceededError" ||
+    candidate.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+    candidate.code === 22 || candidate.code === 1014;
+}
 
 function resultFromChess(chess: Chess, playerColor: "w" | "b"): GameResult | null {
   if (chess.isCheckmate()) return chess.turn() !== playerColor ? "win" : "loss";
@@ -117,7 +135,7 @@ function readStoredGames(raw: string): LocalGame[] {
   try {
     const value: unknown = JSON.parse(raw);
     if (!Array.isArray(value)) return [];
-    return sortGames(value.filter(isLocalGame)).slice(0, LOCAL_GAME_LIMIT);
+    return sortGames(value.filter(isLocalGame));
   } catch {
     return [];
   }
@@ -161,17 +179,21 @@ export function readLocalGames(storage: Storage): LocalGame[] {
   return [game];
 }
 
-function writeGames(storage: Storage, games: LocalGame[]): LocalGame[] {
+function writeGames(storage: Storage, games: LocalGame[], checkBudget = false): LocalGame[] {
   const sorted = sortGames(games);
-  storage.setItem(LOCAL_GAMES_KEY, JSON.stringify(sorted));
+  const serialized = JSON.stringify(sorted);
+  if (checkBudget && serialized.length * 2 > LOCAL_LIBRARY_MAX_BYTES) {
+    throw new DOMException("The local game library is out of storage space.", "QuotaExceededError");
+  }
+  storage.setItem(LOCAL_GAMES_KEY, serialized);
   return sorted;
 }
 
 export function addLocalGame(storage: Storage, game: LocalGame): LocalGame[] | null {
   const games = readLocalGames(storage);
-  if (games.length >= LOCAL_GAME_LIMIT || games.some((item) => item.id === game.id)) return null;
+  if (games.some((item) => item.id === game.id)) return null;
   if (!isLocalGame(game)) throw new Error("This game cannot be saved. Check its details and PGN.");
-  return writeGames(storage, [...games, game]);
+  return writeGames(storage, [...games, game], true);
 }
 
 /** Update a bot save only if its moves and clock still match the editor's copy. */
@@ -206,12 +228,14 @@ export function updateLocalGame(
   };
   const next = games.slice();
   next[index] = updated;
-  return writeGames(storage, next);
+  return writeGames(storage, next, getLocalGameSizeBytes(updated) > getLocalGameSizeBytes(game));
 }
 
-export function discardLocalGame(storage: Storage, gameId: string): LocalGame[] {
+export function discardLocalGames(storage: Storage, gameIds: readonly string[]): LocalGame[] {
   const games = readLocalGames(storage);
-  return writeGames(storage, games.filter((game) => game.id !== gameId));
+  const removed = new Set(gameIds);
+  const remaining = games.filter((game) => !removed.has(game.id));
+  return remaining.length === games.length ? games : writeGames(storage, remaining);
 }
 
 export function importLocalGame(pgn: string, id: string): LocalImportedGame {

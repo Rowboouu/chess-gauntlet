@@ -2,12 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SavedPositionPreview } from "@/components/SavedPositionPreview";
+import { Dropdown } from "@/components/Dropdown";
 import { LocalNewGameCard } from "@/components/LocalNewGameCard";
 import { getBotLevel } from "@/lib/bots";
-import { LOCAL_GAME_LIMIT, type LocalGame } from "@/lib/local-game";
+import {
+  getLocalGameSizeBytes,
+  getLocalLibrarySizeBytes,
+  LOCAL_LIBRARY_MAX_BYTES,
+  type LocalGame,
+} from "@/lib/local-game";
 import { getLocalTimeControl } from "@/lib/local-clock";
 
-type RowAction = { id: string; stage: "menu" | "confirm" };
 type ColorFilter = "all" | "w" | "b";
 type DateFilter = "all" | "today" | "yesterday" | "week";
 type ResultFilter = "all" | "win" | "loss";
@@ -17,11 +22,11 @@ type Props = {
   storageError?: string | null;
   onStart: (botLevel: number, color: "w" | "b" | "random", timeControlId: string) => void;
   onOpen: (game: LocalGame) => void;
-  onDelete: (gameId: string) => void;
+  onDelete: (gameIds: readonly string[]) => boolean;
 };
 
 const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const FILTER_SELECT = "min-w-0 w-full max-w-32 rounded-lg border border-panel-border bg-background px-2 py-1.5 text-xs text-foreground sm:text-sm";
+const FILTER_SELECT = "min-w-0 w-full max-w-32";
 
 function resultLabel(game: LocalGame) {
   switch (game.result) {
@@ -70,23 +75,74 @@ function filterGames(games: LocalGame[], color: ColorFilter, date: DateFilter, r
 }
 
 export function LocalGameLibrary({ games, storageError, onStart, onOpen, onDelete }: Props) {
-  const [rowAction, setRowAction] = useState<RowAction | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [selection, setSelection] = useState(() => new Set<string>());
+  const [pendingRemoval, setPendingRemoval] = useState<string[]>([]);
+  const [removalFailed, setRemovalFailed] = useState(false);
   const libraryHeading = useRef<HTMLHeadingElement>(null);
+  const selectAllCheckbox = useRef<HTMLInputElement>(null);
+  const removalDialog = useRef<HTMLDialogElement>(null);
+  const removalFocus = useRef<HTMLElement | null>(null);
   const [colorFilter, setColorFilter] = useState<ColorFilter>("all");
-  const [dateFilter, setDateFilter] = useState<DateFilter>("today");
+  const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [resultFilter, setResultFilter] = useState<ResultFilter>("all");
-  const isFull = games.length >= LOCAL_GAME_LIMIT;
+  const librarySizeBytes = getLocalLibrarySizeBytes(games);
+  const isFull = librarySizeBytes >= LOCAL_LIBRARY_MAX_BYTES;
+  const librarySizeLabel = librarySizeBytes < 1024
+    ? `${librarySizeBytes} B`
+    : `${(librarySizeBytes / 1024).toFixed(1)} KiB`;
+  const libraryMaxLabel = `${(LOCAL_LIBRARY_MAX_BYTES / (1024 * 1024)).toFixed(0)} MiB`;
   const recentGames = [...games].sort((left, right) => right.updatedAt - left.updatedAt);
   const latestUnfinished = recentGames.find((game) => game.kind === "bot" && game.result === null);
   const orderedGames = latestUnfinished
     ? [latestUnfinished, ...recentGames.filter((game) => game.id !== latestUnfinished.id)]
     : recentGames;
   const visibleGames = filterGames(orderedGames, colorFilter, dateFilter, resultFilter);
+  const selectedIds = visibleGames.filter((game) => selection.has(game.id)).map((game) => game.id);
+  const selecting = selectedIds.length > 0;
+  const allVisibleSelected = visibleGames.length > 0 && selectedIds.length === visibleGames.length;
+  const partiallySelected = selectedIds.length > 0 && !allVisibleSelected;
 
-  function removeGame(id: string) {
-    setRowAction(null);
-    onDelete(id);
-    libraryHeading.current?.focus();
+  useEffect(() => {
+    if (selectAllCheckbox.current) selectAllCheckbox.current.indeterminate = partiallySelected;
+  }, [partiallySelected]);
+
+  useEffect(() => {
+    const dialog = removalDialog.current;
+    if (pendingRemoval.length && dialog && !dialog.open) dialog.showModal();
+  }, [pendingRemoval]);
+
+  function changeSelection(next: Set<string>) {
+    setSelection(next);
+  }
+
+  function toggleGame(id: string) {
+    const next = new Set(selection);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    changeSelection(next);
+  }
+
+  function changeFilter<T>(setFilter: (next: T) => void, next: T) {
+    setFilter(next);
+    changeSelection(new Set());
+  }
+
+  function requestRemoval(ids: string[], returnFocus: HTMLElement | null) {
+    removalFocus.current = returnFocus;
+    setOpenMenuId(null);
+    setRemovalFailed(false);
+    setPendingRemoval(ids);
+  }
+
+  function confirmRemoval() {
+    if (!onDelete(pendingRemoval)) {
+      setRemovalFailed(true);
+      return;
+    }
+    setSelection((current) => new Set([...current].filter((id) => !pendingRemoval.includes(id))));
+    removalFocus.current = libraryHeading.current;
+    removalDialog.current?.close();
   }
 
   return (
@@ -109,34 +165,67 @@ export function LocalGameLibrary({ games, storageError, onStart, onOpen, onDelet
       <LocalNewGameCard onStart={onStart} isFull={isFull} />
 
       <section aria-labelledby="library-heading" className="surface mt-4 min-w-0">
-        <header className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 px-4 py-3.5 sm:px-5">
+        <header className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-l-2 border-l-transparent px-3 py-3.5 sm:px-4">
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 id="library-heading" ref={libraryHeading} tabIndex={-1} className="text-lg font-bold">
               Game Library
             </h2>
-            <span className="rounded-full border border-panel-border bg-background px-2.5 py-1 font-mono text-xs text-muted">
-              {games.length}/{LOCAL_GAME_LIMIT} saved
+            <span
+              title="Estimated serialized save size; actual browser storage use may vary."
+              aria-label={`Estimated storage used: ${librarySizeLabel} of ${libraryMaxLabel}`}
+              className="rounded-full border border-panel-border bg-background px-2.5 py-1 font-mono text-xs text-muted"
+            >
+              {librarySizeLabel} / {libraryMaxLabel}
             </span>
           </div>
           <div className="grid w-full max-w-[23.5rem] grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:w-[23.5rem]" role="group" aria-label="Filter saved games">
-            <select aria-label="Color" className={FILTER_SELECT} value={colorFilter} onChange={(event) => setColorFilter(event.target.value as ColorFilter)}>
-              <option value="all">White | Black</option>
-              <option value="w">White</option>
-              <option value="b">Black</option>
-            </select>
-            <select aria-label="Date" className={FILTER_SELECT} value={dateFilter} onChange={(event) => setDateFilter(event.target.value as DateFilter)}>
-              <option value="today">Today</option>
-              <option value="yesterday">Yesterday</option>
-              <option value="week">Past week</option>
-              <option value="all">All Time</option>
-            </select>
-            <select aria-label="Result" className={FILTER_SELECT} value={resultFilter} onChange={(event) => setResultFilter(event.target.value as ResultFilter)}>
-              <option value="all">All Results</option>
-              <option value="win">Win</option>
-              <option value="loss">Loss</option>
-            </select>
+            <Dropdown<ColorFilter>
+              label="Color"
+              options={[{ label: "White | Black", value: "all" }, { label: "White", value: "w" }, { label: "Black", value: "b" }]}
+              value={colorFilter}
+              onChange={(next) => changeFilter(setColorFilter, next)}
+              compact
+              className={FILTER_SELECT}
+            />
+            <Dropdown<DateFilter>
+              label="Date"
+              options={[{ label: "Today", value: "today" }, { label: "Yesterday", value: "yesterday" }, { label: "Past week", value: "week" }, { label: "All Time", value: "all" }]}
+              value={dateFilter}
+              onChange={(next) => changeFilter(setDateFilter, next)}
+              compact
+              className={FILTER_SELECT}
+            />
+            <Dropdown<ResultFilter>
+              label="Result"
+              options={[{ label: "All Results", value: "all" }, { label: "Win", value: "win" }, { label: "Loss", value: "loss" }]}
+              value={resultFilter}
+              onChange={(next) => changeFilter(setResultFilter, next)}
+              compact
+              className={FILTER_SELECT}
+            />
           </div>
         </header>
+        <div className="flex min-h-11 items-center gap-2.5 border-l-2 border-t border-l-transparent border-t-panel-border px-3 py-1 sm:px-4">
+          <label className="inline-flex min-h-9 shrink-0 items-center">
+            <input
+              ref={selectAllCheckbox}
+              type="checkbox"
+              checked={allVisibleSelected}
+              disabled={visibleGames.length === 0}
+              aria-label="Select all shown games"
+              className="size-4 accent-accent"
+              onChange={() => changeSelection(new Set(allVisibleSelected ? [] : visibleGames.map((game) => game.id)))}
+            />
+          </label>
+          {selecting && (
+            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+              <span role="status" className="text-xs text-muted">{selectedIds.length} selected</span>
+              <button type="button" className="button min-h-9 border-red-900/50 bg-red-950/30 px-2.5 py-1 text-xs text-red-300 hover:bg-red-950/60" onClick={(event) => requestRemoval(selectedIds, event.currentTarget)}>
+                Remove selected
+              </button>
+            </div>
+          )}
+        </div>
         {visibleGames.length === 0 ? (
           <p className="border-t border-panel-border px-4 py-5 text-sm text-muted sm:px-5">
             {games.length === 0 ? "Your games will appear here." : "No saved games match these filters."}
@@ -148,26 +237,58 @@ export function LocalGameLibrary({ games, storageError, onStart, onOpen, onDelet
                   key={game.id}
                   game={game}
                   featured={game.id === latestUnfinished?.id}
-                  stage={rowAction?.id === game.id ? rowAction.stage : undefined}
-                  setStage={(stage) => setRowAction(stage ? { id: game.id, stage } : null)}
+                  menuOpen={openMenuId === game.id}
+                  setMenuOpen={(open) => setOpenMenuId(open ? game.id : null)}
                   onOpen={() => onOpen(game)}
-                  onRemove={() => removeGame(game.id)}
+                  onRemove={(returnFocus) => requestRemoval([game.id], returnFocus)}
+                  selecting={selecting}
+                  selected={selection.has(game.id)}
+                  onToggleSelect={() => toggleGame(game.id)}
                 />
               ))}
           </ul>
         )}
       </section>
+      <dialog
+        ref={removalDialog}
+        aria-labelledby="remove-saved-games-title"
+        aria-describedby="remove-saved-games-description"
+        className="surface fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md p-5 text-foreground shadow-xl backdrop:bg-black/70 sm:p-6"
+        onClose={() => {
+          setPendingRemoval([]);
+          const target = removalFocus.current;
+          (target?.isConnected ? target : libraryHeading.current)?.focus();
+          removalFocus.current = null;
+        }}
+      >
+        <h2 id="remove-saved-games-title" className="text-lg font-bold">
+          {pendingRemoval.length === 1 ? "Remove saved game?" : `Remove ${pendingRemoval.length} saved games?`}
+        </h2>
+        <p id="remove-saved-games-description" className="mt-2 text-sm text-muted">
+          {pendingRemoval.length === 1 ? "This will permanently remove the game from this browser." : "This will permanently remove the selected games from this browser."}
+        </p>
+        {removalFailed && <p role="alert" className="mt-3 text-sm text-red-300">Browser storage couldn’t be updated. Try again.</p>}
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button autoFocus type="button" className="button button-secondary" onClick={() => removalDialog.current?.close()}>Cancel</button>
+          <button type="button" className="button border-red-900/50 bg-red-950/30 text-red-300 hover:bg-red-950/60" onClick={confirmRemoval}>
+            {pendingRemoval.length === 1 ? "Remove game" : "Remove games"}
+          </button>
+        </div>
+      </dialog>
     </main>
   );
 }
 
-function LibraryRow({ game, featured, stage, setStage, onOpen, onRemove }: {
+function LibraryRow({ game, featured, menuOpen, setMenuOpen, onOpen, onRemove, selecting, selected, onToggleSelect }: {
   game: LocalGame;
   featured: boolean;
-  stage?: RowAction["stage"];
-  setStage: (stage?: RowAction["stage"]) => void;
+  menuOpen: boolean;
+  setMenuOpen: (open: boolean) => void;
   onOpen: () => void;
-  onRemove: () => void;
+  onRemove: (returnFocus: HTMLElement | null) => void;
+  selecting: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
 }) {
   const bot = game.kind === "bot" ? getBotLevel(game.botLevel) : null;
   const title = game.kind === "bot"
@@ -178,62 +299,69 @@ function LibraryRow({ game, featured, stage, setStage, onOpen, onRemove }: {
     ? getLocalTimeControl(game.timing.timeControlId)?.label
     : undefined;
   const date = DATE_FORMAT.format(game.updatedAt);
+  const sizeBytes = getLocalGameSizeBytes(game);
+  const sizeLabel = sizeBytes < 1024
+    ? `${sizeBytes} B`
+    : `${(sizeBytes / 1024).toFixed(1)} KiB`;
   const status = resultLabel(game);
   const resultTone = game.result === "win" ? "text-emerald-400"
     : game.result === "loss" ? "text-red-400"
       : game.result === null ? "text-accent-strong" : "text-muted";
-  const latest = featured ? "border-l-accent bg-accent/6" : "border-l-transparent";
+  const rowBorder = featured ? "border-l-accent" : "border-l-transparent";
+  const rowBackground = selected ? "bg-accent/10"
+    : `${featured ? "bg-accent/6 " : ""}hover:bg-panel/70 focus-within:bg-panel/70`;
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const removeOption = useRef<HTMLButtonElement>(null);
-  const keepOption = useRef<HTMLButtonElement>(null);
   const menuId = "game-options-" + game.id;
 
   useEffect(() => {
-    if (stage === "menu") removeOption.current?.focus();
-    if (stage === "confirm") keepOption.current?.focus();
-  }, [stage]);
+    if (menuOpen) removeOption.current?.focus();
+  }, [menuOpen]);
 
+  const preview = <SavedPositionPreview pgn={game.pgn} perspective={game.kind === "bot" ? game.playerColor : "w"} />;
+  const details = (
+    <span className="min-w-0">
+      <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+        <span className="min-w-0 break-words text-sm font-semibold group-hover:text-accent-strong">{title}</span>
+        <span className={"text-xs font-medium " + resultTone}>{status}</span>
+      </span>
+      <span className="mt-1 block text-xs text-muted">
+        {[kind, timeControlLabel, date, sizeLabel].filter(Boolean).join(" \u00b7 ")}
+      </span>
+    </span>
+  );
   return (
-    <li className={"border-l-2 px-3 py-2.5 transition-colors hover:bg-panel/70 focus-within:bg-panel/70 sm:px-4 " + latest}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={onOpen}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              onOpen();
-            }
-          }}
-          aria-label={`${actionLabel(game)}: ${title}, ${status}`}
-          className="group -m-1 grid min-h-[4.5rem] min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-lg p-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong"
+    <li className={`relative border-l-2 px-3 py-2.5 transition-colors sm:px-4 ${rowBorder} ${rowBackground}`}>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5">
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggleSelect}
+          aria-label={`Select ${title}, ${status}, ${date}`}
+          className="relative z-10 size-4 accent-accent"
+        />
+        <button
+          type="button"
+          onClick={selecting ? onToggleSelect : onOpen}
+          aria-pressed={selecting ? selected : undefined}
+          aria-label={`${selecting ? "Toggle selection for" : actionLabel(game)}: ${title}, ${status}`}
+          className="group -m-1 grid min-h-[4.5rem] min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-lg p-1 text-left after:absolute after:inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong"
         >
-          <SavedPositionPreview pgn={game.pgn} perspective={game.kind === "bot" ? game.playerColor : "w"} />
-          <span className="min-w-0">
-            <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-              <span className="min-w-0 break-words text-sm font-semibold group-hover:text-accent-strong">{title}</span>
-              <span className={"text-xs font-medium " + resultTone}>
-                {status}
-              </span>
-            </span>
-            <span className="mt-1 block text-xs text-muted">
-              {[kind, timeControlLabel, date].filter(Boolean).join(" \u00b7 ")}
-            </span>
-          </span>
-        </div>
+          {preview}
+          {details}
+        </button>
         <div
           ref={menu}
-          className="relative self-center"
+          className="relative z-10 self-center"
           onBlur={(event) => {
-            if (stage === "menu" && !menu.current?.contains(event.relatedTarget)) setStage();
+            if (menuOpen && !menu.current?.contains(event.relatedTarget)) setMenuOpen(false);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && stage === "menu") {
+            if (event.key === "Escape" && menuOpen) {
               event.preventDefault();
               trigger.current?.focus();
-              setStage();
+              setMenuOpen(false);
             }
           }}
         >
@@ -242,19 +370,19 @@ function LibraryRow({ game, featured, stage, setStage, onOpen, onRemove }: {
             type="button"
             className="grid size-11 place-items-center rounded-lg text-xl text-muted hover:bg-background hover:text-foreground"
             aria-label={"Options for " + title}
-            aria-expanded={Boolean(stage)}
-            aria-controls={stage ? menuId : undefined}
-            onClick={() => setStage(stage ? undefined : "menu")}
+            aria-expanded={menuOpen}
+            aria-controls={menuOpen ? menuId : undefined}
+            onClick={() => setMenuOpen(!menuOpen)}
           >
             <span aria-hidden="true">&hellip;</span>
           </button>
-          {stage === "menu" && (
+          {menuOpen && (
             <div id={menuId} className="surface absolute right-0 top-full z-10 mt-1 w-max p-1 shadow-xl">
               <button
                 ref={removeOption}
                 type="button"
                 className="button text-red-300 hover:bg-red-950/40"
-                onClick={() => setStage("confirm")}
+                onClick={() => onRemove(trigger.current)}
               >
                 Remove game
               </button>
@@ -262,36 +390,6 @@ function LibraryRow({ game, featured, stage, setStage, onOpen, onRemove }: {
           )}
         </div>
       </div>
-      {stage === "confirm" && (
-        <div
-          id={menuId}
-          role="group"
-          aria-label={"Remove " + title}
-          className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-panel-border pt-2"
-        >
-          <p className="text-sm text-muted">Remove this saved game?</p>
-          <div className="flex gap-2">
-            <button
-              ref={keepOption}
-              type="button"
-              className="button button-secondary"
-              onClick={() => {
-                trigger.current?.focus();
-                setStage();
-              }}
-            >
-              Keep
-            </button>
-            <button
-              type="button"
-              className="button border-red-900/50 bg-red-950/30 text-red-300 hover:bg-red-950/60"
-              onClick={onRemove}
-            >
-              Remove
-            </button>
-          </div>
-        </div>
-      )}
     </li>
   );
 }

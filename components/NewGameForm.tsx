@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { Dropdown } from "@/components/Dropdown";
 import {
   BOT_LEVELS,
   MAX_LEVEL,
@@ -166,43 +167,41 @@ export function NewGameForm({
           ))}
 
         {tab === "free" && (
-          <label className="block">
+          <div>
             <span className="mb-2 block text-xs uppercase tracking-wider text-muted">
               Choose your opponent
             </span>
-            <select
+            <Dropdown
+              label="Choose your opponent"
+              options={BOT_LEVELS.map((b) => ({
+                value: b.level,
+                label: `Lv ${b.level} · ${b.name} · ${b.elo} Elo`,
+              }))}
               value={freeLevel}
-              onChange={(e) => setFreeLevel(Number(e.target.value))}
-              className="w-full rounded-lg border border-panel-border bg-background px-3 py-2.5 outline-none focus:border-accent"
-            >
-              {BOT_LEVELS.map((b) => (
-                <option key={b.level} value={b.level}>
-                  Lv {b.level} · {b.name} · {b.elo} Elo
-                </option>
-              ))}
-            </select>
+              onChange={setFreeLevel}
+              className="w-full"
+            />
             <p className="mt-2 text-sm text-muted">{bot?.blurb}</p>
-          </label>
+          </div>
         )}
 
         {tab === "multiplayer" && (
           <div>
-            <label className="block">
+            <div>
               <span className="mb-2 block text-xs uppercase tracking-wider text-muted">
                 Time control
               </span>
-              <select
+              <Dropdown
+                label="Time control"
+                options={TIME_CONTROLS.map((t) => ({
+                  value: t.id,
+                  label: `${t.label} · ${t.category}`,
+                }))}
                 value={timeControlId}
-                onChange={(e) => setTimeControlId(e.target.value)}
-                className="w-full rounded-lg border border-panel-border bg-background px-3 py-2.5 outline-none focus:border-accent"
-              >
-                {TIME_CONTROLS.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label} · {t.category}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={setTimeControlId}
+                className="w-full"
+              />
+            </div>
             <p className="mt-3 text-sm text-muted">
               You&rsquo;ll get a shareable link — send it to your opponent. The
               game starts when they join.

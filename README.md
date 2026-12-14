@@ -8,7 +8,7 @@ global leaderboard. Built with **Next.js (App Router)**, **Tailwind CSS**, **Sup
 
 - **Gauntlet mode** — 10 fixed-strength bot rungs (500 → 2400 Elo). Beat one to unlock the next.
 - **Free play** — pick any rung as a one-off rated game.
-- **Local play** — play Stockfish with custom time controls and keep up to ten games in your browser.
+- **Local play** — play Stockfish with custom time controls and save your games within a 4 MiB browser storage budget.
 - **Game review** — analyze completed matches or imported PGNs in the browser, with an evaluation graph, move grades, and key moments.
 - **Standard Elo**, computed **server-side** so the leaderboard can't be faked.
 - **Saved games** — leave mid-game and "Continue" resumes the exact position.

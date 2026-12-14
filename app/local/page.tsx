@@ -11,8 +11,8 @@ import type { GameResult } from "@/lib/elo";
 import { getLocalTimeControl, type LocalMatchTiming } from "@/lib/local-clock";
 import {
   addLocalGame,
-  discardLocalGame,
-  LOCAL_GAME_LIMIT,
+  discardLocalGames,
+  isLocalStorageQuotaError,
   readLocalGames,
   updateLocalGame,
   type LocalBotGame,
@@ -20,8 +20,8 @@ import {
 } from "@/lib/local-game";
 import type { PieceColor } from "@/lib/types";
 
-const LIBRARY_FULL = "The library is full. Remove a game to make room.";
 const STORAGE_UNAVAILABLE = "Browser storage is unavailable. New progress will stay in this tab for now.";
+const STORAGE_FULL = "Browser storage is full. This game is still available in this tab, but couldn’t be saved. Remove a saved game to free space.";
 
 export default function LocalPlayPage() {
   return (
@@ -74,18 +74,18 @@ function LocalPlay() {
   if (!games) return <LoadingLibrary />;
 
   function addGame(game: LocalGame) {
-    if (!games || games.length >= LOCAL_GAME_LIMIT) return LIBRARY_FULL;
+    if (!games) return "The library is still loading. Try again.";
     try {
       const saved = addLocalGame(window.localStorage, game);
       if (!saved) {
         setGames(readLocalGames(window.localStorage));
-        return LIBRARY_FULL;
+        return "This game could not be added. Try again.";
       }
       setGames(saved);
       setStorageError(null);
-    } catch {
+    } catch (cause) {
       setGames([game, ...games]);
-      setStorageError(STORAGE_UNAVAILABLE);
+      setStorageError(isLocalStorageQuotaError(cause) ? STORAGE_FULL : STORAGE_UNAVAILABLE);
     }
     openGame(game);
     return null;
@@ -114,14 +114,15 @@ function LocalPlay() {
     if (error) setStorageError(error);
   }
 
-  function removeGame(id: string) {
+  function removeGames(ids: readonly string[]) {
     try {
-      const saved = discardLocalGame(window.localStorage, id);
+      const saved = discardLocalGames(window.localStorage, ids);
       setGames(saved);
       setStorageError(null);
+      return true;
     } catch {
-      setStorageError("This game could not be removed from browser storage.");
-      setGames((current) => current?.filter((game) => game.id !== id) ?? []);
+      setStorageError(ids.length === 1 ? "This game could not be removed from browser storage." : "The selected games could not be removed from browser storage.");
+      return false;
     }
   }
 
@@ -152,7 +153,7 @@ function LocalPlay() {
           )) ?? []);
         }}
         onStorageError={setStorageError}
-        onDiscard={() => removeGame(activeGame.id)}
+        onDiscard={() => removeGames([activeGame.id])}
       />
     );
   }
@@ -174,7 +175,7 @@ function LocalPlay() {
         storageError={storageError ?? (playId || reviewId ? "This game is no longer in your library." : null)}
         onStart={startGame}
         onOpen={openGame}
-        onDelete={removeGame}
+        onDelete={removeGames}
       />
     </>
   );
@@ -221,9 +222,11 @@ function LocalBotMatch({
         onStorageError(null);
         return true;
       }
-      onStorageError("This copy could not be saved. The library may have changed in another tab.");
-    } catch {
-      onStorageError(STORAGE_UNAVAILABLE);
+      if (storageError !== STORAGE_FULL && storageError !== STORAGE_UNAVAILABLE) {
+        onStorageError("This copy could not be saved. The library may have changed in another tab.");
+      }
+    } catch (cause) {
+      onStorageError(isLocalStorageQuotaError(cause) ? STORAGE_FULL : STORAGE_UNAVAILABLE);
     }
     onTemporaryChange(pgn, timing);
     return false;
@@ -231,8 +234,9 @@ function LocalBotMatch({
 
   function checkpoint(_fen: string, pgn: string, timing: LocalMatchTiming) {
     try {
-      saveLocally(pgn, timing);
-    } catch {
+      if (saveLocally(pgn, timing)) onStorageError(null);
+    } catch (cause) {
+      onStorageError(isLocalStorageQuotaError(cause) ? STORAGE_FULL : STORAGE_UNAVAILABLE);
       onTemporaryChange(pgn, timing);
     }
   }

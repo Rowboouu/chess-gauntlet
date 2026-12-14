@@ -6,9 +6,8 @@ import { LocalGameReview } from "@/components/LocalGameReview";
 import {
   addLocalGame,
   importLocalGame,
-  LOCAL_GAME_LIMIT,
+  isLocalStorageQuotaError,
   MAX_LOCAL_PGN_BYTES,
-  readLocalGames,
   type LocalImportedGame,
 } from "@/lib/local-game";
 
@@ -67,17 +66,16 @@ export default function ReviewPage() {
     try {
       const games = addLocalGame(window.localStorage, game);
       if (!games) {
-        const current = readLocalGames(window.localStorage);
-        setError(current.length >= LOCAL_GAME_LIMIT
-          ? "The library is full. Remove a game to make room."
-          : "This game is already in your library.");
+        setError("This game is already in your library.");
         return;
       }
       setSaved(true);
       setError(null);
       setStatus("Saved to your local library.");
-    } catch {
-      setError("Browser storage is unavailable. This review is still open, but could not be saved.");
+    } catch (cause) {
+      setError(isLocalStorageQuotaError(cause)
+        ? "Browser storage is full. This review is still open, but could not be saved. Remove a saved game to free space."
+        : "Browser storage is unavailable. This review is still open, but could not be saved.");
     }
   }
 
