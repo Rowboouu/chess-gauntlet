@@ -89,7 +89,7 @@ export function AppHeader({
             className="size-8 shrink-0 object-contain sm:size-9"
           />
           <Image
-            src="/chess_gauntlet_text.png"
+            src="/chess_gauntlet_text_subtext.png"
             alt=""
             width={1275}
             height={250}
