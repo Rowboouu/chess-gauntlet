@@ -12,7 +12,8 @@ export type SoundType =
   | "check"
   | "castle"
   | "promote"
-  | "end";
+  | "end"
+  | "countdown";
 
 const MUTE_KEY = "chess-gauntlet:muted";
 
@@ -119,6 +120,10 @@ export function playSound(sound: SoundType) {
       blip(c, 392, 0, 200, "sine", 0.16);
       blip(c, 523, 0, 220, "sine", 0.16);
       blip(c, 659, 0, 260, "sine", 0.16);
+      break;
+    case "countdown":
+      blip(c, 880, 0, 85, "triangle", 0.27);
+      blip(c, 1320, 95, 115, "triangle", 0.32);
       break;
   }
 }

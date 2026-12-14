@@ -601,6 +601,7 @@ export function MultiplayerGameClient({
               untimed={game.time_initial_ms === 0}
               fallbackLabel={bottomProfile?.username ?? "You"}
               elo={bottomProfile?.elo}
+              countdownSound={Boolean(myColor)}
             />
           </div>
         </div>
@@ -857,6 +858,7 @@ function PlayerStrip({
   untimed,
   fallbackLabel,
   elo,
+  countdownSound = false,
 }: {
   profile: MiniProfile | null;
   ms: number;
@@ -864,6 +866,7 @@ function PlayerStrip({
   untimed: boolean;
   fallbackLabel: string;
   elo?: number;
+  countdownSound?: boolean;
 }) {
   return (
     <div aria-current={active ? "true" : undefined} className={`surface flex items-center justify-between gap-3 px-3 py-2 ${active ? "border-accent/80 ring-1 ring-accent/20" : ""}`}>
@@ -877,7 +880,7 @@ function PlayerStrip({
         {active && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-accent-strong">To move</span>}
       </div>
       <div className="w-32 shrink-0">
-        <Clock label="" ms={ms} active={active} untimed={untimed} />
+        <Clock label="" ms={ms} active={active} untimed={untimed} countdownSound={countdownSound} />
       </div>
     </div>
   );

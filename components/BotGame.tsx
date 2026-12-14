@@ -100,6 +100,7 @@ export function BotGame({
             color={botColor}
             active={!state.isGameOver && state.turn !== playerColor}
             remainingMs={timing?.remaining[botColor]}
+            countdownSound={false}
           />
           <Board
             fen={state.fen}
@@ -119,6 +120,7 @@ export function BotGame({
             color={playerColor}
             active={interactive}
             remainingMs={timing?.remaining[playerColor]}
+            countdownSound
           />
         </div>
         <GameStatus
@@ -144,12 +146,13 @@ export function BotGame({
   );
 }
 
-function PlayerSeat({ name, detail, color, active, remainingMs }: {
+function PlayerSeat({ name, detail, color, active, remainingMs, countdownSound = false }: {
   name: string;
   detail: string;
   color: PieceColor;
   active: boolean;
   remainingMs?: number;
+  countdownSound?: boolean;
 }) {
   return (
     <div className={`flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 ${active ? "border-accent/40 bg-accent/8" : "border-panel-border bg-panel/60"}`}>
@@ -162,7 +165,7 @@ function PlayerSeat({ name, detail, color, active, remainingMs }: {
       </div>
       {remainingMs !== undefined && (
         <div className="ml-auto w-20 shrink-0 sm:w-24">
-          <Clock label="" ariaLabel={color === "w" ? "White" : "Black"} ms={remainingMs} active={active} />
+          <Clock label="" ariaLabel={color === "w" ? "White" : "Black"} ms={remainingMs} active={active} countdownSound={countdownSound} />
         </div>
       )}
     </div>

@@ -19,6 +19,25 @@ function soundForMove(move: Move, game: Chess): SoundType {
   return "move";
 }
 
+function botResponseTime(game: Chess) {
+  if (game.moves().length === 1) return 250 + Math.random() * 350;
+  const inOpening = game.moveNumber() <= 8;
+  return inOpening ? 650 + Math.random() * 750 : 950 + Math.random() * 1400;
+}
+
+function waitForBotMove(ms: number, signal: AbortSignal) {
+  if (ms <= 0 || signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
 export interface ChessGameState {
   fen: string;
   pgn: string;
@@ -86,6 +105,7 @@ export function useChessGame({
   }
 
   const engineRef = useRef<StockfishEngine | null>(null);
+  const botTurnRef = useRef<AbortController | null>(null);
   const endedRef = useRef(Boolean(initialTiming?.flagged));
   const timingRef = useRef(initialTiming);
   const [timing, setTiming] = useState<LocalMatchTiming | undefined>(timingRef.current);
@@ -131,6 +151,7 @@ export function useChessGame({
     timingRef.current = snapshot;
     setTiming(snapshot);
     endedRef.current = true;
+    botTurnRef.current?.abort();
     const game = gameRef.current;
     const result: GameResult = snapshot.flagged === playerColor ? "loss" : "win";
     const next = { ...deriveState(game, false, playerColor), isGameOver: true, result, endReason: "Time expired" };
@@ -182,6 +203,8 @@ export function useChessGame({
     const engine = new StockfishEngine();
     engineRef.current = engine;
     return () => {
+      botTurnRef.current?.abort();
+      botTurnRef.current = null;
       engineRef.current = null;
       engine.terminate();
     };
@@ -220,7 +243,7 @@ export function useChessGame({
     }
 
     startClock();
-    const interval = window.setInterval(refreshClock, 200);
+    const interval = window.setInterval(refreshClock, 100);
     window.addEventListener("pagehide", saveOnPageHide);
     window.addEventListener("pageshow", startClock);
     return () => {
@@ -247,16 +270,27 @@ export function useChessGame({
     if (game.turn() === playerColor) return; // not the bot's turn
 
     const engine = engineRef.current;
-    if (!engine) return;
+    if (!engine || botTurnRef.current) return;
 
+    const turn = new AbortController();
+    const { signal } = turn;
+    botTurnRef.current = turn;
+    const targetTime = performance.now() + botResponseTime(game);
     setState((s) => ({ ...s, isThinking: true }));
     try {
       const uci = await engine.bestMove(game.fen(), {
         skill: bot.skill,
         movetimeMs: bot.movetimeMs,
         depth: bot.depth,
+        signal,
       });
-      if (engineRef.current !== engine) return;
+      if (signal.aborted || engineRef.current !== engine) return;
+      const timing = getTiming();
+      const timeLeft = timing?.remaining[game.turn()] ?? Infinity;
+      // Count search time toward the pause and leave a buffer on timed turns.
+      const delay = Math.min(targetTime - performance.now(), timeLeft * 0.1, timeLeft - 200);
+      await waitForBotMove(delay, signal);
+      if (signal.aborted || engineRef.current !== engine) return;
       const mv = applyMove({
         from: uci.slice(0, 2) as Square,
         to: uci.slice(2, 4) as Square,
@@ -290,11 +324,13 @@ export function useChessGame({
       }
     } catch {
       // Engine failed — leave it as the player's read of the board.
-      if (engineRef.current === engine && !endedRef.current) {
+      if (!signal.aborted && engineRef.current === engine && !endedRef.current) {
         setState((s) => ({ ...s, isThinking: false }));
       }
+    } finally {
+      if (botTurnRef.current === turn) botTurnRef.current = null;
     }
-  }, [bot, playerColor, sync, commitPreMove, applyMove]);
+  }, [bot, playerColor, sync, commitPreMove, applyMove, getTiming]);
 
   maybeEngineMoveRef.current = maybeEngineMove;
 

@@ -4,6 +4,7 @@ export interface ThinkOptions {
   skill: number;
   movetimeMs: number;
   depth?: number;
+  signal?: AbortSignal;
 }
 
 export interface AnalysisOptions {
@@ -76,6 +77,7 @@ export class StockfishEngine {
       depth: opts.depth,
       movetimeMs: opts.movetimeMs,
       skill: opts.skill,
+      signal: opts.signal,
       timeoutMs: Math.max(5000, opts.movetimeMs * 10),
     });
     if (!result.bestMove) throw new Error("Engine returned no move");
