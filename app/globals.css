@@ -28,6 +28,10 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html {
+  scrollbar-gutter: stable both-edges;
+}
+
 body {
   background-color: var(--background);
   background-image: url("/background-grain.png");
